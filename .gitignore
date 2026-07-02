@@ -1,0 +1,15 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# WorkBuddy workspace data
+.workbuddy/
+
+# Runtime logs
+*.log
+
+# OS files
+Thumbs.db
+.DS_Store

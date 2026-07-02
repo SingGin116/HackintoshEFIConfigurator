@@ -1,0 +1,1222 @@
+# efi_frontend.py — 前端 HTML 嵌入模块
+
+HTML_PAGE = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🍎 Hackintosh EFI Configurator v1</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+/* ── 颜色变量（深色默认） ── */
+:root{
+  --bg:#0f1117;--bg2:#1a1d27;--bg3:#13151f;--bg4:#1e2130;--bg5:#0d1117;
+  --border:#2a2d3a;--border2:#1e2130;
+  --text:#e0e0e0;--text2:#9aa;--text3:#8a8;--text4:#446;--text5:#aaa;
+  --accent:#00d4aa;--accent2:#00b899;
+  --head-bg:linear-gradient(135deg,#1a1a2e,#16213e);
+  --sb-bg:#0d1117;
+  --input-bg:#0f1117;
+  --card-shadow:none;
+  --scroll-track:#0f1117;--scroll-thumb:#2a2d3a;
+  /* 日志/代码块 */
+  --lb-bg:#0a0c10;--lb-text:#8fa;--lb-warn:#fa0;--lb-err:#f55;
+  /* plist 树 */
+  --plist-bg:#0a0c10;--plist-border:#1e2130;
+  /* 蓝色强调 */
+  --blue-hl:#8cf;
+  /* macos 卡片 */
+  --mvc-bg:#1e2235;--mvc-border-sel:#5af;--mvc-border-idle:#333;
+  /* 成功提示框 */
+  --ok-bg:#1a2a1a;--ok-text:#6f6;
+}
+[data-theme="light"]{
+  --bg:#f0f2f5;--bg2:#ffffff;--bg3:#f7f8fa;--bg4:#e8eaf0;--bg5:#e0e2e8;
+  --border:#d0d4e0;--border2:#e0e4ee;
+  --text:#1a1d2e;--text2:#4a5568;--text3:#5a7060;--text4:#9aa5b8;--text5:#6b7280;
+  --accent:#00a882;--accent2:#008f6f;
+  --head-bg:linear-gradient(135deg,#e8eaf5,#dde0f0);
+  --sb-bg:#e8eaf0;
+  --input-bg:#ffffff;
+  --card-shadow:0 1px 4px rgba(0,0,0,.08);
+  --scroll-track:#e8eaf0;--scroll-thumb:#c0c4d0;
+  /* 日志/代码块 — 浅色 */
+  --lb-bg:#f4f5f7;--lb-text:#2d6a4f;--lb-warn:#b45309;--lb-err:#c0392b;
+  /* plist 树 — 浅色 */
+  --plist-bg:#f4f5f7;--plist-border:#d0d4e0;
+  /* 蓝色强调 — 浅色 */
+  --blue-hl:#1a6abf;
+  /* macos 卡片 — 浅色 */
+  --mvc-bg:#eef0f8;--mvc-border-sel:#1a6abf;--mvc-border-idle:#c8cce0;
+  /* 成功提示框 — 浅色 */
+  --ok-bg:#e6f4ea;--ok-text:#1e6b3a;
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;transition:background .2s,color .2s}
+header{background:var(--head-bg);padding:13px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+header h1{font-size:1.3rem;font-weight:700;color:var(--text)}
+.bv{background:#6060ff;color:#fff;padding:2px 8px;border-radius:4px;font-size:.7rem;font-weight:700}
+.bg{background:var(--accent);color:#000;padding:2px 8px;border-radius:4px;font-size:.7rem;font-weight:700}
+.layout{display:flex;height:calc(100vh - 53px)}
+.sidebar{width:200px;min-height:0;background:var(--bg3);border-right:1px solid var(--border);padding:8px 0 50px 0;flex-shrink:0;overflow-y:auto}
+.ng{padding:5px 15px 2px;font-size:.66rem;color:var(--text4);text-transform:uppercase;letter-spacing:.07em;margin-top:4px}
+.ni{display:flex;align-items:center;gap:8px;padding:8px 16px;cursor:pointer;color:var(--text2);font-size:.85rem;transition:.15s;border-left:3px solid transparent}
+.ni:hover{background:var(--bg4);color:var(--text);border-left-color:var(--border)}
+.ni.active{background:var(--bg4);color:var(--accent);border-left-color:var(--accent)}
+.ni .ic{font-size:.95rem;width:16px;text-align:center}
+.main{flex:1;min-height:0;overflow-y:auto;padding:20px}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:var(--card-shadow)}
+.card h2{font-size:.92rem;font-weight:700;color:var(--text);margin-bottom:12px;display:flex;align-items:center;gap:7px}
+.tc{display:none}.tc.active{display:block}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border:none;border-radius:6px;cursor:pointer;font-size:.82rem;font-weight:600;transition:.15s}
+.bp{background:var(--accent);color:#000}.bp:hover{background:var(--accent2)}
+.bd{background:#e55;color:#fff}.bd:hover{background:#c44}
+.bs{background:var(--bg4);color:var(--text5)}.bs:hover{background:var(--border);color:var(--text)}
+.bw{background:#f90;color:#000}.bw:hover{background:#e80}
+.bi{background:#39f;color:#fff}.bi:hover{background:#28d}
+.sm{padding:4px 8px;font-size:.76rem}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+input,select,textarea{background:var(--input-bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 9px;font-size:.84rem;width:100%;transition:background .2s,color .2s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+label{font-size:.78rem;color:var(--text3);display:block;margin-bottom:3px}
+.fr{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px}
+.fr3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px;margin-bottom:11px}
+.fg{margin-bottom:11px}
+.g2{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.g3{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px}
+.ic-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.ic-card h3{font-size:.86rem;color:var(--text);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ic-card p{font-size:.74rem;color:var(--text3);flex:1}
+.ic-card .sub{font-size:.68rem;color:var(--text4)}
+.BI{background:#00d4aa22;color:#00d4aa;border:1px solid #00d4aa44;padding:2px 5px;border-radius:4px;font-size:.66rem}
+.BM{background:#e5555522;color:#e55;border:1px solid #e5555544;padding:2px 5px;border-radius:4px;font-size:.66rem}
+.BR{background:#f9044422;color:#fa0;border:1px solid #f9044444;padding:2px 5px;border-radius:4px;font-size:.66rem}
+.pw{background:var(--bg);border-radius:999px;height:6px;overflow:hidden;margin:3px 0}
+.pb{height:100%;background:var(--accent);transition:width .3s;border-radius:999px}
+.tree{font-family:monospace;font-size:.77rem;color:var(--text5)}
+.ti{padding:2px 0 2px 14px;border-left:1px solid var(--bg4)}
+.td{color:#7af}.tf{color:var(--text5)}
+.lb{background:var(--lb-bg);border:1px solid var(--plist-border);border-radius:6px;padding:10px;font-family:monospace;font-size:.73rem;height:280px;overflow-y:auto;color:var(--lb-text)}
+.lb .lW{color:var(--lb-warn)}.lb .lE{color:var(--lb-err)}.lb .lI{color:var(--lb-text)}
+.pk{color:#7af}.pv{color:#fa8}.pt{color:#0d8}.pf{color:#f66}.pd{color:#a8f}
+.ps{margin-left:16px}
+#tc{position:fixed;top:12px;right:12px;z-index:9999;display:flex;flex-direction:column;gap:6px}
+.t{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:.82rem;max-width:320px;animation:si .2s}
+.t.success{border-color:#00d4aa44;color:#00d4aa}
+.t.error{border-color:#e5555544;color:#e55}
+.t.warn{border-color:#f9044444;color:#fa0}
+@keyframes si{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.tag{background:var(--bg4);border-radius:4px;padding:2px 7px;font-size:.76rem;color:var(--text5);cursor:pointer;display:inline-block}
+.tag:hover{background:var(--border)}
+.dv{border:none;border-top:1px solid var(--border);margin:12px 0}
+.sb{position:fixed;bottom:0;left:0;right:0;background:var(--sb-bg);border-top:1px solid var(--border2);padding:3px 13px;font-size:.73rem;color:var(--text4);display:flex;gap:12px}
+.sb span{color:var(--accent)}
+.aw{background:#1a1500;border:1px solid #f9044433;border-radius:7px;padding:10px 13px;color:#fa0;font-size:.8rem;margin-bottom:11px}
+.ai{background:#001a1a;border:1px solid #00d4aa33;border-radius:7px;padding:10px 13px;color:#00d4aa;font-size:.8rem;margin-bottom:11px}
+[data-theme="light"] .aw{background:#fff8e0;border-color:#f9c74433;color:#b45309}
+[data-theme="light"] .ai{background:#e8faf6;border-color:#00a88233;color:#006b52}
+table.dt{width:100%;border-collapse:collapse;font-size:.78rem}
+table.dt th{color:#7af;text-align:left;padding:5px 7px;border-bottom:1px solid var(--border)}
+table.dt td{padding:5px 7px;border-bottom:1px solid var(--border2);color:var(--text5);vertical-align:top}
+table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
+.ci{display:flex;align-items:center;gap:7px;cursor:pointer;color:var(--text);font-size:.8rem;background:var(--bg3);padding:6px 9px;border-radius:6px}
+.ci input[type=checkbox]{width:auto;accent-color:var(--accent)}
+/* 主题切换按钮 */
+#theme-btn{margin-left:auto;background:var(--bg4);border:1px solid var(--border);color:var(--text2);border-radius:20px;padding:4px 12px;cursor:pointer;font-size:.78rem;display:flex;align-items:center;gap:5px;transition:.15s}
+#theme-btn:hover{border-color:var(--accent);color:var(--accent)}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--scroll-track)}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:3px}
+@media(max-width:680px){.layout{flex-direction:column}.sidebar{width:100%;border-right:none;display:flex;overflow-x:auto;padding:0;border-bottom:1px solid var(--border)}.ng{display:none}.ni{flex-direction:column;gap:1px;padding:7px 11px;font-size:.68rem;border-left:none;border-bottom:3px solid transparent;white-space:nowrap}.ni.active{border-bottom-color:var(--accent);border-left:none}}
+/* ── 鸣谢卡片 ── */
+.credit-card{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:18px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;transition:border .2s,box-shadow .2s}
+.credit-card:hover{border-color:var(--accent);box-shadow:0 0 12px rgba(0,168,130,.15)}
+.credit-avatar{width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid var(--border)}
+.credit-name{font-size:.95rem;font-weight:700;color:var(--text)}
+.credit-desc{font-size:.77rem;color:var(--text3);line-height:1.5}
+.credit-link{font-size:.78rem;color:#4a9eff;text-decoration:none;word-break:break-all}
+.credit-link:hover{text-decoration:underline}
+[data-theme="light"] .credit-link{color:#1a6abf}
+</style>
+</head>
+<body>
+<header>
+  <span style="font-size:1.4rem">🍎</span>
+  <h1>Hackintosh EFI Configurator</h1>
+  <span class="bg">OpenCore</span>
+  <span class="bv">v1.0</span>
+  <button id="theme-btn" onclick="toggleTheme()">🌙 深色</button>
+</header>
+
+<div class="layout">
+<nav class="sidebar">
+  <div class="ng">概览</div>
+  <div class="ni active" data-tab="dashboard" onclick="nav('dashboard',this)"><span class="ic">📊</span>概览</div>
+  <div class="ni" data-tab="wizard" onclick="nav('wizard',this)"><span class="ic">🧙</span>平台向导</div>
+  <div class="ng">EFI 构建</div>
+  <div class="ni" data-tab="efi"  onclick="nav('efi',this)"> <span class="ic">📁</span>EFI 结构</div>
+  <div class="ni" data-tab="oc"   onclick="nav('oc',this)">  <span class="ic">🔧</span>OpenCore .efi</div>
+  <div class="ni" data-tab="kext" onclick="nav('kext',this)"><span class="ic">📦</span>Kext</div>
+  <div class="ni" data-tab="acpi" onclick="nav('acpi',this)"><span class="ic">📋</span>ACPI / SSDT</div>
+  <div class="ni" data-tab="drv"  onclick="nav('drv',this)"> <span class="ic">🔌</span>Drivers</div>
+  <div class="ni" data-tab="smbios" onclick="nav('smbios',this)"><span class="ic">🖥️</span>SMBIOS</div>
+  <div class="ni" data-tab="ba"     onclick="nav('ba',this)">    <span class="ic">🚀</span>Boot Args</div>
+  <div class="ng">其他</div>
+  <div class="ni" data-tab="macos"    onclick="nav('macos',this)">   <span class="ic">💿</span>macOS 镜像</div>
+  <div class="ni" onclick="openEditor()" style="color:var(--accent)">   <span class="ic">✏️</span>EFI 编辑器 ↗</div>
+  <div class="ni" data-tab="log"      onclick="nav('log',this)">     <span class="ic">📋</span>日志</div>
+  <div class="ni" data-tab="settings" onclick="nav('settings',this)"><span class="ic">⚙️</span>设置</div>
+  <div class="ni" data-tab="credits"  onclick="nav('credits',this)"> <span class="ic">🌟</span>鸣谢</div>
+</nav>
+
+<main class="main">
+
+<!-- 概览 -->
+<div id="tab-dashboard" class="tc active">
+  <div class="card"><h2>📊 系统状态</h2>
+    <div class="fr3">
+      <div><label>工作目录</label><input id="si-dir" readonly></div>
+      <div><label>磁盘可用</label><input id="si-free" readonly></div>
+      <div><label>Python</label><input id="si-py" readonly></div>
+    </div>
+    <div class="fr3">
+      <div><label>已安装 Kext</label><input id="si-kexts" readonly></div>
+      <div><label>EFI 项目</label><input id="si-efis" readonly></div>
+      <div><label>SSDT 文件</label><input id="si-acpi" readonly></div>
+    </div>
+    <button class="btn bs sm" onclick="loadSI()">🔄 刷新</button>
+  </div>
+  <div class="card"><h2>🚦 下载任务 <button class="btn bs sm" onclick="clearTasks()" style="margin-left:auto">🗑️ 全部清除</button></h2>
+    <div id="tw"><p style="color:#446;font-size:.82rem">暂无任务</p></div>
+  </div>
+  <div class="card"><h2>⚡ 快速入口</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:7px">
+      <button class="btn bp" onclick="nav('wizard',q('[data-tab=wizard]'))">🧙 平台向导（新手推荐）</button>
+      <button class="btn bs" onclick="nav('oc',q('[data-tab=oc]'))">🔧 下载 OpenCore</button>
+      <button class="btn bs" onclick="nav('kext',q('[data-tab=kext]'))">📦 Kext</button>
+      <button class="btn bs" onclick="nav('acpi',q('[data-tab=acpi]'))">📋 SSDT</button>
+      <button class="btn bw" onclick="nav('macos',q('[data-tab=macos]'))">💿 macOS</button>
+      <button class="btn bi" onclick="openEditor()">✏️ EFI 编辑器 (OCAT 风格)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 平台向导 -->
+<div id="tab-wizard" class="tc">
+  <div class="card"><h2>🧙 平台配置向导</h2>
+    <p style="font-size:.82rem;color:#8a8;margin-bottom:12px">选择平台后自动推荐 Kext / SSDT / Drivers，并一键写入 config.plist Quirks</p>
+    <div class="fr">
+      <div><label>平台类型</label>
+        <select id="wz-p" onchange="wzPreview()">
+          <option value="">— 选择平台 —</option>
+          <option value="desktop_intel_6_7">台式机 Intel 6/7代 (Skylake/Kaby Lake)</option>
+          <option value="desktop_intel_8_9">台式机 Intel 8/9代 (Coffee Lake)</option>
+          <option value="desktop_intel_10">台式机 Intel 10/11代 (Comet/Rocket Lake)</option>
+          <option value="desktop_intel_12_13">台式机 Intel 12/13/14代 (Alder/Raptor Lake)</option>
+          <option value="desktop_amd_ryzen">台式机 AMD Ryzen (Zen1~Zen4)</option>
+          <option value="laptop_intel_6_7">笔记本 Intel 6/7代 (Skylake/Kaby Lake)</option>
+          <option value="laptop_intel_10_11">笔记本 Intel 10/11代 (Ice/Tiger Lake)</option>
+        </select>
+      </div>
+      <div><label>config.plist 路径</label><input id="wz-c" placeholder="先创建 EFI 结构或手动填写"></div>
+    </div>
+    <div id="wz-prev" style="display:none">
+      <hr class="dv">
+      <div class="fr3">
+        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 SMBIOS</h3>
+          <div id="wz-sm" class="ai" style="margin:0;font-family:monospace"></div></div>
+        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 Kext</h3>
+          <div id="wz-kx" style="display:flex;flex-wrap:wrap;gap:4px"></div></div>
+        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 SSDT</h3>
+          <div id="wz-ss" style="display:flex;flex-wrap:wrap;gap:4px"></div></div>
+      </div>
+      <div class="fr">
+        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 Drivers</h3>
+          <div id="wz-dr" style="display:flex;flex-wrap:wrap;gap:4px"></div></div>
+        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">Boot Args</h3>
+          <div id="wz-ba" class="ai" style="margin:0;font-family:monospace;font-size:.8rem"></div></div>
+      </div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap">
+        <button class="btn bp" onclick="wzApply()">✅ 应用 Quirks + SMBIOS + Boot Args</button>
+        <button class="btn bi" onclick="wzDlAll()">⬇️ 一键下载所有推荐 Kext + SSDT</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EFI 结构 -->
+<div id="tab-efi" class="tc">
+  <div class="card"><h2>📁 创建 EFI 结构</h2>
+    <div class="fr"><div><label>项目名称</label><input id="efi-n" value="MyHackintosh"></div></div>
+    <button class="btn bp" onclick="createEFI()">🏗️ 创建 OpenCore EFI 目录结构</button>
+  </div>
+  <div class="card"><h2>🗂️ EFI 目录树 <span style="flex:1"></span>
+    <button class="btn bs sm" onclick="loadEFITree()">🔄</button></h2>
+    <div id="efi-root" style="font-size:.76rem;color:#446;margin-bottom:7px"></div>
+    <div id="efi-tree" class="tree">加载中…</div>
+  </div>
+</div>
+
+<!-- OpenCore .efi -->
+<div id="tab-oc" class="tc">
+  <div class="card"><h2>🔧 下载 OpenCore</h2>
+    <div id="oc-latest" class="ai">正在获取最新版本…</div>
+    <div class="fr">
+      <div><label>架构</label>
+        <select id="oc-arch"><option value="X64">X64（现代 UEFI，推荐）</option><option value="IA32">IA32（旧平台）</option></select>
+      </div>
+    </div>
+    <button class="btn bp" onclick="dlOC()">⬇️ 下载 OpenCore Release ZIP</button>
+  </div>
+  <div class="card"><h2>📥 安装 .efi 文件到 EFI 目录</h2>
+    <div class="aw">需先下载 OpenCore 并创建 EFI 结构</div>
+    <div class="fg"><label>目标 EFI 项目根目录</label>
+      <input id="oc-tgt" placeholder="例: C:\Users\xxx\HackintoshEFI\EFI\MyHackintosh"></div>
+    <div class="fr">
+      <div><label>要安装的 Drivers（勾选）</label>
+        <div id="oc-drv-chk" class="g3" style="margin-top:5px"></div></div>
+      <div><label>要安装的 Tools（勾选）</label>
+        <div id="oc-tool-chk" class="g3" style="margin-top:5px"></div></div>
+    </div>
+    <label class="ci" style="width:fit-content;margin-bottom:10px">
+      <input type="checkbox" id="oc-res"> 同时复制 Resources（图形化菜单资源）
+    </label>
+    <button class="btn bp" onclick="installOC()">📋 安装到 EFI 目录</button>
+  </div>
+</div>
+
+<!-- Kext -->
+<div id="tab-kext" class="tc">
+  <div class="card"><h2>📦 Kext 目录 <span style="flex:1"></span>
+    <input id="kq" placeholder="搜索…" oninput="filterKexts()" style="width:160px;margin-right:5px">
+    <button class="btn bs sm" onclick="loadKexts()">🔄</button></h2>
+    <div id="kext-grid" class="g2">加载中…</div>
+  </div>
+  <!-- 本地导入 -->
+  <div class="card"><h2>📁 导入本地 Kext</h2>
+    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">将电脑上已有的 <code>.kext</code> 文件夹复制到工作目录，并可一键部署到 EFI/OC/Kexts/</p>
+    <div class="fr" style="align-items:flex-end">
+      <div><label>本地 .kext 路径</label>
+        <input id="kext-local-path" placeholder="例如 C:\Users\xxx\Downloads\Lilu.kext"></div>
+      <div style="display:flex;gap:6px">
+        <button class="btn bp" onclick="importLocalKext()">📥 导入</button>
+      </div>
+    </div>
+    <div id="kext-import-status" style="margin-top:8px;font-size:.79rem"></div>
+  </div>
+  <div class="card"><h2>📂 已安装 <span style="flex:1"></span>
+    <button class="btn bs sm" onclick="loadKexts()">🔄</button></h2>
+    <div id="kext-inst" style="font-size:.8rem;color:#8a8">-</div>
+    <div id="kext-deploy-area" style="display:none;margin-top:10px">
+      <div class="fr" style="align-items:flex-end">
+        <div><label>部署到 EFI 项目（留空=自动选第一个）</label>
+          <input id="kext-deploy-target" placeholder="EFI 项目名，如 MyEFI"></div>
+        <button class="btn bi" onclick="deployKexts()">🚀 批量部署所有已安装 Kext 到 EFI</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ACPI / SSDT -->
+<div id="tab-acpi" class="tc">
+  <div class="card"><h2>📋 SSDT 目录 <span style="flex:1"></span>
+    <button class="btn bs sm" onclick="loadACPI()">🔄</button></h2>
+    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">预编译 SSDT 来自 dortania Getting-Started-With-ACPI，下载后可一键注册到 config.plist</p>
+    <div id="acpi-grid" class="g2">加载中…</div>
+  </div>
+  <div class="card"><h2>📂 已下载的 SSDT <span style="flex:1"></span>
+    <button class="btn bs sm" onclick="loadACPIInst()">🔄</button></h2>
+    <div id="acpi-inst" style="font-size:.8rem;color:#8a8">-</div>
+    <div id="acpi-reg" style="margin-top:11px;display:none">
+      <div class="fg"><label>注册到 config.plist</label>
+        <input id="acpi-cfg" placeholder="自动检测或手动填写路径"></div>
+      <button class="btn bs sm" onclick="detectCfgForACPI()">🔍 自动检测</button>
+      <button class="btn bi sm" onclick="regAllACPI()" style="margin-left:6px">✅ 注册所有 SSDT 到 ACPI.Add + 复制到 EFI/OC/ACPI/</button>
+    </div>
+  </div>
+</div>
+
+<!-- Drivers -->
+<div id="tab-drv" class="tc">
+  <div class="card"><h2>🔌 UEFI.Drivers 配置</h2>
+    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">勾选要在 config.plist 中注册的 Driver（需已复制到 EFI/OC/Drivers/）</p>
+    <button class="btn bs sm" onclick="loadDrvCfg()" style="margin-bottom:11px">🔄 加载当前配置</button>
+    <div id="drv-info" class="ai" style="display:none"></div>
+    <div id="drv-list" style="display:none">
+      <div class="fg"><label>EFI/OC/Drivers/ 中的文件</label>
+        <div id="drv-chk" class="g3" style="margin-top:5px"></div></div>
+      <button class="btn bp" onclick="applyDrv()">💾 写入 UEFI.Drivers</button>
+    </div>
+  </div>
+  <div class="card"><h2>📖 Drivers 说明</h2>
+    <table class="dt"><tr><th>文件名</th><th>说明</th><th>必要性</th></tr>
+    <tbody id="drv-tbl"></tbody></table>
+  </div>
+</div>
+
+<!-- Config.plist -->
+<div id="tab-config" class="tc">
+  <div class="card"><h2>⚙️ config.plist 编辑</h2>
+    <div class="fr">
+      <div><label>路径</label><input id="cfg-p" placeholder="自动检测或手动填写"></div>
+      <div style="display:flex;align-items:flex-end;gap:7px">
+        <button class="btn bs" onclick="detectCfg()">🔍 检测</button>
+        <button class="btn bp" onclick="loadCfg()">📂 加载</button>
+      </div>
+    </div>
+    <div id="cfg-sections"><p style="color:#446;font-size:.82rem">请先加载 config.plist</p></div>
+    <div id="cfg-save" style="margin-top:11px;display:none">
+      <button class="btn bp" onclick="saveCfg()">💾 保存 config.plist</button>
+    </div>
+  </div>
+</div>
+
+<!-- SMBIOS -->
+<div id="tab-smbios" class="tc">
+  <div class="card"><h2>🖥️ SMBIOS 配置</h2>
+    <div class="fg"><label>config.plist 路径</label><input id="sb-p"></div>
+    <div class="fr">
+      <div><label>型号</label><select id="sb-m"></select></div>
+      <div><label>UUID</label><input id="sb-u" value="00000000-0000-0000-0000-000000000000"></div>
+    </div>
+    <div class="fr3">
+      <div><label>序列号</label><input id="sb-s" value="XXXXXXXXXXXX"></div>
+      <div><label>MLB</label><input id="sb-b" value="00000000000000000"></div>
+      <div><label>ROM (Hex)</label><input id="sb-r" value="112233445566"></div>
+    </div>
+    <button class="btn bw sm" onclick="genRand()" style="margin-bottom:11px">🎲 生成占位值</button>
+    <button class="btn bp" onclick="applySmb()">✅ 应用 SMBIOS</button>
+  </div>
+</div>
+
+<!-- Boot Args -->
+<div id="tab-ba" class="tc">
+  <div class="card"><h2>🚀 Boot Arguments</h2>
+    <div class="fg"><label>config.plist 路径</label><input id="ba-p"></div>
+    <div class="fg"><label>boot-args</label>
+      <textarea id="ba-a" rows="3" style="resize:vertical">-v keepsyms=1</textarea></div>
+    <div id="ba-pre" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:11px"></div>
+    <button class="btn bp" onclick="applyBA()">✅ 应用</button>
+  </div>
+  <div class="card"><h2>📖 常用参数说明</h2>
+    <table class="dt"><tr><th>参数</th><th>说明</th></tr><tbody id="ba-tbl"></tbody></table>
+  </div>
+</div>
+
+<!-- macOS 镜像 -->
+<div id="tab-macos" class="tc">
+  <div class="card"><h2>💿 macOS Recovery 镜像下载</h2>
+    <p style="font-size:.8rem;color:#aaa;margin:0 0 12px">
+      通过 Apple 官方 macrecovery 接口下载 Recovery 镜像（BaseSystem.dmg + chunklist），
+      无需额外工具，全程在线完成，文件保存至 <code>~/HackintoshEFI/macOS/</code>
+    </p>
+    <div id="macos-ver-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:14px"></div>
+    <div class="fr" style="align-items:center;gap:10px">
+      <button class="btn bw" onclick="startMacos()" id="macos-dl-btn" disabled>💿 开始下载</button>
+      <span id="macos-sel-name" style="font-size:.8rem;color:var(--blue-hl)"></span>
+    </div>
+    <div id="macos-prog" style="margin-top:12px;display:none">
+      <div class="pw"><div class="pb" id="macos-bar" style="width:0;transition:width .4s"></div></div>
+      <p id="macos-st" style="font-size:.76rem;color:#8a8;margin-top:4px;white-space:pre-wrap"></p>
+    </div>
+    <div id="macos-result" style="display:none;margin-top:10px;padding:10px;background:var(--ok-bg);border-radius:6px;font-size:.8rem;color:var(--ok-text)"></div>
+  </div>
+</div>
+
+<!-- Plist 编辑器 -->
+<div id="tab-plist" class="tc">
+  <div class="card"><h2>📝 通用 Plist 编辑器</h2>
+    <div class="fr">
+      <div><label>文件路径</label><input id="pl-p"></div>
+      <div style="display:flex;align-items:flex-end;gap:7px">
+        <button class="btn bs" onclick="loadPlist()">📂 加载</button>
+        <button class="btn bp" onclick="savePlist()">💾 保存</button>
+      </div>
+    </div>
+    <div id="plist-tree" style="background:var(--plist-bg);border:1px solid var(--plist-border);border-radius:6px;padding:11px;min-height:180px;max-height:480px;overflow:auto;font-size:.78rem;line-height:1.65">
+      <p style="color:#446;font-size:.82rem">请加载 plist 文件</p>
+    </div>
+  </div>
+</div>
+
+<!-- 日志 -->
+<div id="tab-log" class="tc">
+  <div class="card"><h2>📋 实时日志 <span style="flex:1"></span>
+    <button class="btn bs sm" onclick="$('log-box').innerHTML=''">🗑️</button>
+    <button class="btn bs sm" onclick="loadLog()">📄</button></h2>
+    <div id="log-box" class="lb"></div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div id="tab-settings" class="tc">
+  <div class="card"><h2>⚙️ 设置</h2>
+
+    <!-- GitHub 加速 -->
+    <div style="margin-bottom:18px">
+      <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)">🚀 GitHub 下载加速</h3>
+      <p style="font-size:.78rem;color:#aaa;margin:0 0 10px">
+        使用 <a href="https://gh-proxy.com" target="_blank" style="color:var(--blue-hl)">gh-proxy.com</a>
+        反代加速 GitHub Release / Raw / API 请求，解决国内访问慢的问题。
+      </p>
+      <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <label style="font-size:.8rem;color:#aaa">节点选择</label>
+          <select id="gh-proxy-node" style="margin-top:4px;width:280px">
+            <option value="gh.llkk.cc（推荐/Cloudflare）">gh.llkk.cc（推荐/Cloudflare）✅ 实测可用</option>
+            <option value="gh-proxy.com（备用）">gh-proxy.com（备用）</option>
+            <option value="ghproxy.net（备用）">ghproxy.net（备用）</option>
+            <option value="关闭（直连 GitHub）">关闭（直连 GitHub）</option>
+          </select>
+        </div>
+        <button class="btn bw" onclick="applyGhProxy()" style="margin-top:20px">✅ 应用</button>
+      </div>
+      <div id="gh-proxy-status" style="margin-top:8px;font-size:.78rem;color:#8a8"></div>
+      <div style="margin-top:10px;padding:10px;background:#1a1e2e;border-radius:6px;font-size:.76rem;color:#888">
+        <b style="color:#aaa">当前加速前缀：</b><code id="gh-proxy-cur">加载中…</code><br>
+        <b style="color:#aaa">覆盖范围：</b>Kext 下载、OpenCore 下载、SSDT .aml 下载、GitHub API 请求
+      </div>
+    </div>
+
+    <hr style="border-color:#2a3050;margin:16px 0">
+
+    <!-- 工作目录信息 -->
+    <div>
+      <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)">📂 工作目录</h3>
+      <div id="settings-dirs" style="font-size:.78rem;color:#aaa;line-height:1.8"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 鸣谢 -->
+<div id="tab-credits" class="tc">
+  <div class="card">
+    <h2>🌟 鸣谢列表</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:16px">感谢以下朋友对 HEC 项目的测试与贡献！</p>
+    <div id="credits-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px">
+      <p style="color:var(--text4);font-size:.82rem">加载中…</p>
+    </div>
+  </div>
+</div>
+
+</main>
+</div>
+
+<div class="sb">
+  <div>状态: <span id="st">连接中…</span></div>
+  <div>目录: <span id="sd">-</span></div>
+</div>
+<div id="tc"></div>
+
+<script>
+// ── 主题切换 ─────────────────────────────────
+function applyTheme(theme){
+  document.documentElement.setAttribute("data-theme",theme);
+  const btn=$("theme-btn");
+  if(theme==="light"){btn.textContent="☀️ 浅色";}
+  else{btn.textContent="🌙 深色";}
+  localStorage.setItem("efi-theme",theme);
+}
+function toggleTheme(){
+  const cur=document.documentElement.getAttribute("data-theme")||"dark";
+  applyTheme(cur==="dark"?"light":"dark");
+}
+// ── 全局 ────────────────────────────────────
+let cfgData=null,cfgPath="";
+let plistData=null,plistPath="";
+let kextAll=[],acpiAll=[];
+let drvCfg=null,ocDrv={},ocTool={};
+let wGuide={};
+const $=id=>document.getElementById(id);
+const q=s=>document.querySelector(s);
+
+function toast(msg,t="success"){
+  const el=document.createElement("div");
+  el.className=`t ${t}`;el.textContent=msg;
+  $("tc").appendChild(el);setTimeout(()=>el.remove(),3200);
+}
+
+// ── EFI 编辑器（独立页面）跳转 ───────────────
+function openEditor(){
+  window.open('/editor', '_blank');
+}
+
+// ── Nav ─────────────────────────────────────
+function nav(name,el){
+  document.querySelectorAll(".tc").forEach(t=>t.classList.remove("active"));
+  document.querySelectorAll(".ni").forEach(n=>n.classList.remove("active"));
+  $(`tab-${name}`).classList.add("active");
+  if(el)el.classList.add("active");
+  ({
+    kext:()=>loadKexts(),
+    efi:()=>loadEFITree(),
+    log:()=>loadLog(),
+    dashboard:()=>{loadSI();loadTasks();},
+    smbios:()=>loadSMBIOS(),
+    macos:()=>loadMacosVers(),
+    acpi:()=>{loadACPI();loadACPIInst();},
+    oc:()=>{loadOCRel();initOCChk();},
+    drv:()=>{loadDrvTbl();},
+    ba:()=>initBA(),
+    wizard:()=>loadWzGuide(),
+    settings:()=>loadSettings(),
+    credits:()=>loadCredits(),
+  }[name]||(() => {}))();
+}
+
+// ── 工具函数 ──────────────────────────────────
+/** HTML 转义：防止文件名中的 <script> 等标签触发 XSS */
+function escapeHtml(s){
+  return String(s)
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;")
+    .replace(/'/g,"&#039;");
+}
+
+// ── API ─────────────────────────────────────
+// Token 存于 sessionStorage，不挂到 window（减少扩展读取风险）
+let _efiTok="";
+async function _ensureTok(){
+  if(_efiTok) return;
+  _efiTok=sessionStorage.getItem("_efi_tok")||"";
+  if(!_efiTok){
+    try{
+      const r=await fetch("/api/token");
+      const d=await r.json();
+      _efiTok=d.token||"";
+      if(_efiTok) sessionStorage.setItem("_efi_tok",_efiTok);
+    }catch(e){console.error("Token 获取失败",e);}
+  }
+}
+async function api(m,p,b){
+  await _ensureTok();
+  const o={method:m,headers:{"Content-Type":"application/json","X-EFI-Token":_efiTok}};
+  if(b)o.body=JSON.stringify(b);
+  const r=await fetch(p,o);return r.json();
+}
+
+// ── SSE ─────────────────────────────────────
+// EventSource 不支持自定义 Header，通过 URL 传 token（仅 SSE 连接使用此方式）
+async function _connectSSE(){
+  await _ensureTok();
+  const es=new EventSource("/events?_t="+encodeURIComponent(_efiTok));
+  es.addEventListener("connected",()=>{$("st").textContent="已连接 ✓";});
+  es.addEventListener("log",e=>{const d=JSON.parse(e.data);appendLog(d);});
+  es.addEventListener("progress",e=>{const d=JSON.parse(e.data);updTask(d.task_id,d.progress,d.status,d.detail);});
+  es.addEventListener("kext_installed",()=>loadKexts());
+  es.addEventListener("acpi_installed",()=>loadACPIInst());
+  es.addEventListener("oc_downloaded",e=>{toast("OpenCore 下载完成，可安装到 EFI","success");loadEFITree();});
+  es.addEventListener("efi_updated",()=>loadEFITree());
+  es.onerror=()=>{$("st").textContent="连接断开";};
+  return es;
+}
+let es;
+function appendLog(d){
+  const box=$("log-box");
+  const div=document.createElement("div");
+  div.className=`l${d.level[0]}`;
+  div.textContent=`[${d.time}] [${d.level}] ${d.message}`;
+  box.appendChild(div);box.scrollTop=box.scrollHeight;
+}
+
+// ── 任务条 ──────────────────────────────────
+function updTask(id,progress,status,detail){
+  const c=$("tw");
+  if(c.querySelector("p"))c.innerHTML="";
+  let w=document.getElementById(`tk-${id}`);
+  if(!w){w=document.createElement("div");w.id=`tk-${id}`;w.style="margin-bottom:8px";c.appendChild(w);}
+  const col=status==="error"?"#e55":status==="done"?"#00d4aa":"#5af";
+  w.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:.74rem;margin-bottom:1px"><span style="color:#bbb">${id}</span><span style="color:${col}">${status}</span></div>
+    <div class="pw"><div class="pb" style="width:${progress}%;background:${col}"></div></div>
+    <div style="font-size:.71rem;color:#7a8;margin-top:1px">${detail}</div>`;
+}
+
+// ── 系统信息 ─────────────────────────────────
+async function loadSI(){
+  const d=await api("GET","/api/system/info");
+  $("si-dir").value=d.base_dir||"-";
+  $("si-free").value=`${d.disk_free_gb} GB / ${d.disk_total_gb} GB`;
+  $("si-py").value=(d.python_version||"").split(" ")[0];
+  $("si-kexts").value=d.kext_count??"-";
+  $("si-efis").value=d.efi_count??"-";
+  $("si-acpi").value=d.acpi_count??"-";
+  $("sd").textContent=d.base_dir||"-";
+}
+async function loadTasks(){
+  const d=await api("GET","/api/tasks");
+  const c=$("tw");
+  if(!Object.keys(d).length){c.innerHTML='<p style="color:#446;font-size:.8rem">暂无任务</p>';return;}
+  c.innerHTML="";
+  for(const [id,t]of Object.entries(d))updTask(id,t.progress,t.status,t.detail);
+}
+async function clearTasks(){
+  const r=await api("POST","/api/tasks/clear");
+  if(r.removed!==undefined)toast(r.message||"清除完成","success");
+  await loadTasks();
+}
+
+// ── 平台向导 ─────────────────────────────────
+async function loadWzGuide(){wGuide=await api("GET","/api/platform/guide");}
+function wzPreview(){
+  const key=$("wz-p").value;
+  if(!key){$("wz-prev").style.display="none";return;}
+  const g=wGuide[key];if(!g)return;
+  $("wz-prev").style.display="block";
+  $("wz-sm").textContent=g.smbios;
+  $("wz-kx").innerHTML=(g.kexts||[]).map(k=>`<span class="tag">${escapeHtml(k)}</span>`).join("");
+  $("wz-ss").innerHTML=(g.ssdts||[]).map(s=>`<span class="tag">${escapeHtml(s)}</span>`).join("");
+  $("wz-dr").innerHTML=(g.drivers||[]).map(d=>`<span class="tag">${escapeHtml(d)}</span>`).join("");
+  $("wz-ba").textContent=g.boot_args||"";
+}
+async function wzApply(){
+  const key=$("wz-p").value,path=$("wz-c").value||cfgPath;
+  if(!key){toast("请选择平台","warn");return;}
+  if(!path){toast("请填写 config.plist 路径","warn");return;}
+  const r=await api("POST","/api/platform/apply",{platform:key,config_path:path});
+  toast(r.message||r.error,r.error?"error":"success");
+}
+async function wzDlAll(){
+  const key=$("wz-p").value;if(!key){toast("请先选择平台","warn");return;}
+  const g=wGuide[key];
+  for(const n of(g.kexts||[]))api("POST","/api/kext/download",{name:n}).catch(()=>{});
+  for(const n of(g.ssdts||[]))api("POST","/api/acpi/download",{name:n}).catch(()=>{});
+  nav("dashboard",q("[data-tab=dashboard]"));
+  toast(`后台下载 ${g.kexts.length} Kext + ${(g.ssdts||[]).length} SSDT，请查看任务进度`,"success");
+}
+
+// ── EFI 结构 ─────────────────────────────────
+async function createEFI(){
+  const name=$("efi-n").value.trim()||"MyHackintosh";
+  const r=await api("POST","/api/efi/create",{name});
+  if(r.error){toast(r.error,"error");return;}
+  toast(r.message,"success");
+  cfgPath=r.config_plist;
+  ["cfg-p","sb-p","ba-p","acpi-cfg","wz-c","oc-tgt"].forEach(id=>{
+    const el=$(id);if(el){el.value=id==="oc-tgt"?r.path:r.config_plist;}
+  });
+  loadEFITree();
+}
+async function loadEFITree(){
+  const d=await api("GET","/api/efi/structure");
+  $("efi-root").textContent="根目录: "+d.root;
+  if(!d.entries.length){$("efi-tree").innerHTML='<p style="color:#446">EFI 目录为空</p>';return;}
+  $("efi-tree").innerHTML=d.entries.map(e=>`
+    <div class="ti ${e.is_dir?"td":"tf"}">
+      ${e.is_dir?"📁":"📄"} ${escapeHtml(e.path)}
+      ${!e.is_dir?`<span style="color:#446;font-size:.7rem"> (${e.size}B)</span>`:""}
+    </div>`).join("");
+}
+
+// ── OpenCore .efi ─────────────────────────────
+async function loadOCRel(){
+  const r=await api("GET","/api/oc/releases");
+  if(r.error){$("oc-latest").textContent="无法获取: "+r.error;return;}
+  $("oc-latest").textContent=`最新版本: ${r.tag}   发布: ${(r.published_at||"").slice(0,10)}`;
+}
+async function initOCChk(){
+  [ocDrv,ocTool]=await Promise.all([api("GET","/api/oc/drivers"),api("GET","/api/oc/tools")]);
+  const defaults=["OpenRuntime.efi","OpenHfsPlus.efi","ResetNvramEntry.efi"];
+  $("oc-drv-chk").innerHTML=Object.entries(ocDrv).map(([n,i])=>`
+    <label class="ci" title="${i.desc}">
+      <input type="checkbox" value="${n}" ${(i.required||defaults.includes(n))?"checked":""}> ${n}
+    </label>`).join("");
+  const toolDef=["OpenShell.efi"];
+  $("oc-tool-chk").innerHTML=Object.entries(ocTool).map(([n,i])=>`
+    <label class="ci" title="${i.desc}">
+      <input type="checkbox" value="${n}" ${toolDef.includes(n)?"checked":""}> ${n}
+    </label>`).join("");
+}
+async function dlOC(){
+  const r=await api("POST","/api/oc/download",{arch:$("oc-arch").value});
+  if(r.task_id){updTask(r.task_id,0,"queued","准备下载 OpenCore…");
+    nav("dashboard",q("[data-tab=dashboard]"));toast("OpenCore 下载任务已启动","success");}
+}
+async function installOC(){
+  const tgt=$("oc-tgt").value;if(!tgt){toast("请填写目标目录","warn");return;}
+  const arch=$("oc-arch").value;
+  const drivers=[...$("oc-drv-chk").querySelectorAll("input:checked")].map(e=>e.value);
+  const tools  =[...$("oc-tool-chk").querySelectorAll("input:checked")].map(e=>e.value);
+  const res=$("oc-res").checked;
+  const r=await api("POST","/api/oc/install",{efi_target:tgt,arch,drivers,tools,resources:res});
+  toast(r.message||r.error,r.error?"error":"success");
+  if(!r.error)loadEFITree();
+}
+
+// ── Kext ─────────────────────────────────────
+async function loadKexts(){
+  const [cat,inst]=await Promise.all([api("GET","/api/kext/list"),api("GET","/api/kext/installed")]);
+  kextAll=cat;renderKexts(cat);
+  const il=$("kext-inst");
+  if(inst.kexts.length){
+    il.innerHTML=`<div style="margin-bottom:7px;color:#446;font-size:.77rem">目录: ${inst.dir}</div>`
+      +`<div style="display:flex;flex-wrap:wrap;gap:6px">`
+      +inst.kexts.map(k=>`<div style="display:flex;align-items:center;gap:5px;background:#13151f;border:1px solid #2a2d3a;border-radius:6px;padding:5px 9px">
+        <span style="font-size:.82rem">📦 ${escapeHtml(k)}</span>
+        <button class="btn bi sm" onclick="deploySingleKext(${JSON.stringify(k)})" title="部署到 EFI/OC/Kexts/">🚀</button>
+        </div>`).join("")+`</div>`;
+    $("kext-deploy-area").style.display="block";
+  }else{
+    il.innerHTML='<p style="color:#446">尚未安装 Kext</p>';
+    $("kext-deploy-area").style.display="none";
+  }
+}
+function renderKexts(data){
+  $("kext-grid").innerHTML=data.map(k=>`
+    <div class="ic-card">
+      <h3>${escapeHtml(k.name)} ${k.installed?'<span class="BI">✓ 已安装</span>':'<span class="BM">未安装</span>'}</h3>
+      <p>${escapeHtml(k.desc)}</p>
+      <div class="sub">📦 ${escapeHtml(k.repo)}</div>
+      <div style="display:flex;gap:5px;margin-top:3px">
+        <button class="btn bp sm" onclick="dlKext(${JSON.stringify(k.name)})">⬇️ 下载</button>
+        ${k.installed?`<button class="btn bi sm" onclick="deploySingleKext(${JSON.stringify(k.name+'.kext')})" title="部署到 EFI">🚀 部署</button>`:""}
+        ${k.installed?`<button class="btn bd sm" onclick="delKext(${JSON.stringify(k.name)})">🗑️</button>`:""}
+      </div>
+    </div>`).join("");
+}
+function filterKexts(){const q=$("kq").value.toLowerCase();renderKexts(kextAll.filter(k=>k.name.toLowerCase().includes(q)||k.desc.includes(q)));}
+async function dlKext(name){
+  const r=await api("POST","/api/kext/download",{name});
+  if(r.task_id){updTask(r.task_id,0,"queued",`准备下载 ${name}`);
+    nav("dashboard",q("[data-tab=dashboard]"));toast(`下载 ${name} 已启动`);}
+}
+async function delKext(name){
+  if(!confirm(`确认删除 ${name}？`))return;
+  const r=await api("POST","/api/kext/delete",{name});
+  toast(r.message||r.error,r.error?"error":"success");loadKexts();
+}
+async function importLocalKext(){
+  const path=$("kext-local-path").value.trim();
+  if(!path){toast("请填写 .kext 路径","warn");return;}
+  const st=$("kext-import-status");
+  st.innerHTML='<span style="color:#8a8">导入中…</span>';
+  const r=await api("POST","/api/kext/import",{path});
+  if(r.error){st.innerHTML=`<span style="color:#e55">❌ ${r.error}</span>`;toast(r.error,"error");}
+  else{
+    st.innerHTML=`<span style="color:#00d4aa">✅ ${r.message}</span>`;
+    toast(r.message,"success");
+    loadKexts();
+    $("kext-local-path").value="";
+  }
+}
+async function deploySingleKext(kextName){
+  const tgt=$("kext-deploy-target")?$("kext-deploy-target").value.trim():"";
+  const r=await api("POST","/api/kext/deploy",{name:kextName,efi_target:tgt});
+  toast(r.message||r.error,r.error?"error":"success");
+  if(!r.error)loadEFITree();
+}
+async function deployKexts(){
+  const inst=await api("GET","/api/kext/installed");
+  if(!inst.kexts.length){toast("没有已安装的 Kext","warn");return;}
+  const tgt=$("kext-deploy-target").value.trim();
+  let ok=0,fail=0;
+  for(const k of inst.kexts){
+    const r=await api("POST","/api/kext/deploy",{name:k,efi_target:tgt});
+    r.error?fail++:ok++;
+  }
+  toast(`部署完成：${ok} 成功 ${fail>0?fail+"失败":""}`,fail?"warn":"success");
+  loadEFITree();
+}
+
+// ── ACPI ─────────────────────────────────────
+async function loadACPI(){
+  const cat=await api("GET","/api/acpi/catalog");
+  acpiAll=cat;
+  $("acpi-grid").innerHTML=cat.map(s=>`
+    <div class="ic-card">
+      <h3>${escapeHtml(s.name)} ${s.installed?'<span class="BI">✓ 已下载</span>':'<span class="BM">未下载</span>'}</h3>
+      <p>${escapeHtml(s.desc)}</p>
+      <div class="sub">平台: ${escapeHtml(s.platforms.join(", "))}</div>
+      <div class="sub">文件: ${escapeHtml(s.filename)}</div>
+      <div style="display:flex;gap:5px;margin-top:3px">
+        <button class="btn bp sm" onclick="dlSSdt(${JSON.stringify(s.name)})">⬇️ 下载</button>
+        ${s.installed?`<button class="btn bd sm" onclick="delSSdt(${JSON.stringify(s.filename)})">🗑️</button>`:""}
+      </div>
+    </div>`).join("");
+}
+async function loadACPIInst(){
+  const d=await api("GET","/api/acpi/installed");
+  const inst=$("acpi-inst");
+  if(d.files.length){
+    inst.innerHTML=`<div style="margin-bottom:5px;color:#446">目录: ${d.dir}</div>`
+      +d.files.map(f=>`<div style="padding:1px 0">📄 ${escapeHtml(f)}</div>`).join("");
+    $("acpi-reg").style.display="block";
+  }else{
+    inst.innerHTML='<p style="color:#446">尚未下载 SSDT</p>';
+    $("acpi-reg").style.display="none";
+  }
+}
+async function dlSSdt(name){
+  const r=await api("POST","/api/acpi/download",{name});
+  if(r.task_id){updTask(r.task_id,0,"queued",`准备下载 ${name}`);
+    nav("dashboard",q("[data-tab=dashboard]"));toast(`下载 ${name} 已启动`);}
+}
+async function delSSdt(filename){
+  const r=await api("POST","/api/acpi/delete",{filename});
+  toast(r.message||r.error,r.error?"error":"success");loadACPIInst();loadACPI();
+}
+async function detectCfgForACPI(){
+  const r=await api("GET","/api/config/read");
+  if(r.error){toast(r.error,"error");return;}
+  $("acpi-cfg").value=r.path;toast("已检测到 config.plist");
+}
+async function regAllACPI(){
+  const cfg=$("acpi-cfg").value||cfgPath;
+  if(!cfg){toast("请先填写 config.plist 路径","warn");return;}
+  const d=await api("GET","/api/acpi/installed");
+  if(!d.files.length){toast("没有已下载的 SSDT","warn");return;}
+  const r=await api("POST","/api/acpi/register",{config_path:cfg,filenames:d.files});
+  toast(r.message||r.error,r.error?"error":"success");
+  if(!r.error)loadEFITree();
+}
+
+// ── Drivers ──────────────────────────────────
+async function loadDrvTbl(){
+  const cat=await api("GET","/api/oc/drivers");
+  $("drv-tbl").innerHTML=Object.entries(cat).map(([n,i])=>`
+    <tr><td>${escapeHtml(n)}</td><td>${escapeHtml(i.desc)}</td><td>${i.required?'<span class="BI">必装</span>':'可选'}</td></tr>`).join("");
+}
+let _drvCfgPath="";
+async function loadDrvCfg(){
+  const r=await api("GET","/api/drivers/config");
+  if(r.error){toast(r.error,"error");return;}
+  _drvCfgPath=r.config_path;
+  const info=$("drv-info");
+  info.style.display="block";
+  info.textContent=`config.plist: ${r.config_path}   |   Drivers 目录: ${r.driver_dir}`;
+  // 合并目录文件和目录表
+  const allFiles=[...new Set([...r.files,...Object.keys(r.catalog||{})])].sort();
+  $("drv-chk").innerHTML=allFiles.map(f=>`
+    <label class="ci">
+      <input type="checkbox" value="${escapeHtml(f)}" ${r.registered.includes(f)?"checked":""}> ${escapeHtml(f)}
+    </label>`).join("");
+  $("drv-list").style.display="block";
+  toast("Drivers 配置已加载");
+}
+async function applyDrv(){
+  if(!_drvCfgPath){toast("请先加载配置","warn");return;}
+  const drivers=[...$("drv-chk").querySelectorAll("input:checked")].map(e=>({Path:e.value,Enabled:true}));
+  const r=await api("POST","/api/drivers/apply",{config_path:_drvCfgPath,drivers});
+  toast(r.message||r.error,r.error?"error":"success");
+}
+
+// ── Config.plist ──────────────────────────────
+async function detectCfg(){
+  const r=await api("GET","/api/config/read");
+  if(r.error){toast(r.error,"error");return;}
+  $("cfg-p").value=r.path;cfgPath=r.path;cfgData=r.data;
+  renderCfg();toast("config.plist 已加载");
+}
+async function loadCfg(){
+  const p=$("cfg-p").value.trim();if(!p){toast("请输入路径","warn");return;}
+  const r=await api("GET",`/api/plist/read?path=${encodeURIComponent(p)}`);
+  if(r.error){toast(r.error,"error");return;}
+  cfgPath=p;cfgData=r.data;renderCfg();toast("已加载");
+}
+function cGet(kp){if(!cfgData)return undefined;let n=cfgData;for(const k of kp.split(".")){if(n==null)return undefined;n=n[k];}return n;}
+function cSet(kp,v){if(!cfgData)return;const ks=kp.split(".");let n=cfgData;for(const k of ks.slice(0,-1)){if(n==null)return;n=n[k];}n[ks[ks.length-1]]=v;}
+function renderCfg(){
+  if(!cfgData)return;
+  $("cfg-save").style.display="block";
+  const s=$("cfg-sections");
+  s.innerHTML=`
+    <div class="fr">
+      <div><label>SecureBootModel</label>
+        <select onchange="cSet('Misc.Security.SecureBootModel',this.value)">
+          ${["Disabled","Default","j137ap","j680ap"].map(v=>`<option ${cGet("Misc.Security.SecureBootModel")===v?"selected":""}>${v}</option>`).join("")}
+        </select></div>
+      <div><label>Timeout（秒）</label>
+        <input type="number" value="${cGet('Misc.Boot.Timeout')??5}" onchange="cSet('Misc.Boot.Timeout',parseInt(this.value))"></div>
+    </div>
+    <div class="fr">
+      <div><label>ShowPicker</label>
+        <select onchange="cSet('Misc.Boot.ShowPicker',this.value==='true')">
+          <option value="true" ${cGet("Misc.Boot.ShowPicker")===true?"selected":""}>true</option>
+          <option value="false" ${cGet("Misc.Boot.ShowPicker")===false?"selected":""}>false</option>
+        </select></div>
+      <div><label>PickerMode</label>
+        <select onchange="cSet('Misc.Boot.PickerMode',this.value)">
+          ${["Builtin","External","Apple"].map(v=>`<option ${cGet("Misc.Boot.PickerMode")===v?"selected":""}>${v}</option>`).join("")}
+        </select></div>
+    </div>
+    <hr class="dv">
+    <h3 style="font-size:.82rem;color:#7af;margin-bottom:8px">Kernel Quirks</h3>
+    <div class="g3">${[
+      ["DisableIoMapper","Kernel.Quirks.DisableIoMapper"],
+      ["DisableLinkeditJettison","Kernel.Quirks.DisableLinkeditJettison"],
+      ["PanicNoKextDump","Kernel.Quirks.PanicNoKextDump"],
+      ["PowerTimeoutKernelPanic","Kernel.Quirks.PowerTimeoutKernelPanic"],
+      ["AppleCpuPmCfgLock","Kernel.Quirks.AppleCpuPmCfgLock"],
+      ["AppleXcpmCfgLock","Kernel.Quirks.AppleXcpmCfgLock"],
+      ["XhciPortLimit","Kernel.Quirks.XhciPortLimit"],
+      ["LapicKernelPanic","Kernel.Quirks.LapicKernelPanic"],
+      ["ProvideCurrentCpuInfo","Kernel.Quirks.ProvideCurrentCpuInfo"],
+    ].map(([l,k])=>`<label class="ci"><input type="checkbox" ${cGet(k)?"checked":""} onchange="cSet('${k}',this.checked)"> ${l}</label>`).join("")}</div>
+    <hr class="dv">
+    <h3 style="font-size:.82rem;color:#7af;margin-bottom:8px">Booter Quirks</h3>
+    <div class="g3">${[
+      ["AvoidRuntimeDefrag","Booter.Quirks.AvoidRuntimeDefrag"],
+      ["EnableSafeModeSlide","Booter.Quirks.EnableSafeModeSlide"],
+      ["ProvideCustomSlide","Booter.Quirks.ProvideCustomSlide"],
+      ["RebuildAppleMemoryMap","Booter.Quirks.RebuildAppleMemoryMap"],
+      ["SetupVirtualMap","Booter.Quirks.SetupVirtualMap"],
+      ["SyncRuntimePermissions","Booter.Quirks.SyncRuntimePermissions"],
+      ["DevirtualiseMmio","Booter.Quirks.DevirtualiseMmio"],
+      ["EnableWriteUnprotector","Booter.Quirks.EnableWriteUnprotector"],
+    ].map(([l,k])=>`<label class="ci"><input type="checkbox" ${cGet(k)?"checked":""} onchange="cSet('${k}',this.checked)"> ${l}</label>`).join("")}</div>`;
+}
+async function saveCfg(){
+  if(!cfgPath||!cfgData){toast("请先加载 config.plist","warn");return;}
+  const r=await api("POST","/api/config/save",{path:cfgPath,data:cfgData});
+  toast(r.message||r.error,r.error?"error":"success");
+}
+
+// ── SMBIOS ───────────────────────────────────
+async function loadSMBIOS(){
+  const m=await api("GET","/api/smbios/models");
+  $("sb-m").innerHTML=m.map(v=>`<option>${v}</option>`).join("");
+  if(cfgData){
+    const cur=cGet("PlatformInfo.Generic.SystemProductName");
+    if(cur)$("sb-m").value=cur;
+  }
+  if(cfgPath)$("sb-p").value=cfgPath;
+}
+function genRand(){
+  const h=()=>Math.floor(Math.random()*16).toString(16).toUpperCase();
+  const r=(n)=>[...Array(n)].map(h).join("");
+  const uuid=()=>{const s=()=>r(8);return `${s().slice(0,8)}-${s().slice(0,4)}-${s().slice(0,4)}-${s().slice(0,4)}-${s()}`;};
+  $("sb-r").value=r(12);
+  $("sb-s").value="C02"+r(12).slice(0,9);
+  $("sb-b").value=r(17);
+  $("sb-u").value=uuid();
+}
+async function applySmb(){
+  const path=$("sb-p").value||cfgPath;if(!path){toast("请填写路径","warn");return;}
+  const r=await api("POST","/api/smbios/apply",{
+    path,model:$("sb-m").value,mlb:$("sb-b").value,
+    serial:$("sb-s").value,rom:$("sb-r").value,uuid:$("sb-u").value
+  });
+  toast(r.message||r.error,r.error?"error":"success");
+}
+
+// ── Boot Args ────────────────────────────────
+const BA_PRE=[
+  {l:"-v",t:"啰嗦模式"},{l:"keepsyms=1",t:"崩溃保留符号"},
+  {l:"debug=0x100",t:"内核调试"},{l:"alcid=1",t:"ALC 声卡 ID"},
+  {l:"-wegnoegpu",t:"禁用独显"},{l:"igfxonln=1",t:"强制核显在线"},
+  {l:"npci=0x2000",t:"PCI 配置修复"},{l:"agdpmod=pikera",t:"修复 Navi 黑屏"},
+  {l:"revpatch=sbvmm",t:"RestrictEvents SB patch"},
+];
+const BA_DOC=[
+  ["-v","啰嗦模式，显示详细启动信息"],["keepsyms=1","崩溃时保留符号名称"],
+  ["alcid=X","AppleALC 声卡布局 ID"],["debug=0x100","禁止首次错误触发 panic"],
+  ["-wegnoegpu","强制禁用独显（笔记本省电）"],["igfxonln=1","强制核显保持在线"],
+  ["agdpmod=pikera","修复 Navi GPU 黑屏"],["npci=0x2000","修复 PCI 配置空间问题"],
+  ["revpatch=sbvmm,cpuname","RestrictEvents 补丁"],["msgbuf=1048576","增大内核消息缓冲"],
+  ["-liludbgall","Lilu 全量调试日志"],["cpus=1","限制单核（排查问题）"],
+];
+function initBA(){
+  if(cfgPath)$("ba-p").value=cfgPath;
+  if(cfgData){const ba=cGet("NVRAM.Add.7C436110-AB2A-4BBB-A880-FE41995C9F82.boot-args");if(ba)$("ba-a").value=ba;}
+  $("ba-pre").innerHTML=BA_PRE.map(p=>`<span class="tag" title="${p.t}" onclick="addBA('${p.l}')">+ ${p.l}</span>`).join("");
+  $("ba-tbl").innerHTML=BA_DOC.map(([a,d])=>`<tr><td>${a}</td><td>${d}</td></tr>`).join("");
+}
+function addBA(arg){const c=$("ba-a").value.trim();if(!c.split(" ").includes(arg))$("ba-a").value=(c?c+" ":"")+arg;}
+async function applyBA(){
+  const path=$("ba-p").value||cfgPath;if(!path){toast("请填写路径","warn");return;}
+  const r=await api("POST","/api/bootargs/update",{path,args:$("ba-a").value});
+  toast(r.message||r.error,r.error?"error":"success");
+}
+
+// ── macOS ────────────────────────────────────
+const MACOS_VERSIONS_LOCAL = [
+  {name:"High Sierra (10.13)", note:""},
+  {name:"Mojave (10.14)",      note:""},
+  {name:"Catalina (10.15)",    note:""},
+  {name:"Big Sur (11)",        note:""},
+  {name:"Monterey (12)",       note:""},
+  {name:"Ventura (13)",        note:"⭐推荐"},
+  {name:"Sonoma (14)",         note:""},
+  {name:"Sequoia (15)",        note:"最新"},
+];
+let _macosSelected = "";
+
+function loadMacosVers(){
+  const grid = $("macos-ver-grid");
+  grid.innerHTML = MACOS_VERSIONS_LOCAL.map(v=>`
+    <div class="macos-card" id="mvc-${v.name.replace(/[^a-z0-9]/gi,'_')}"
+         onclick="selectMacosVer('${v.name}')"
+         style="padding:10px 12px;background:var(--mvc-bg);border-radius:8px;cursor:pointer;
+                border:2px solid var(--mvc-border-idle);transition:border .2s,background .2s">
+      <div style="font-weight:600;font-size:.88rem;color:var(--text)">${v.name}</div>
+      ${v.note?`<div style="font-size:.72rem;color:var(--lb-warn);margin-top:2px">${v.note}</div>`:""}
+    </div>`).join("");
+}
+
+function selectMacosVer(name){
+  _macosSelected = name;
+  const root = document.documentElement;
+  const idleColor = getComputedStyle(root).getPropertyValue("--mvc-border-idle").trim();
+  const selColor  = getComputedStyle(root).getPropertyValue("--mvc-border-sel").trim();
+  document.querySelectorAll(".macos-card").forEach(el=>{
+    el.style.borderColor = idleColor;
+  });
+  const safe = name.replace(/[^a-z0-9]/gi,"_");
+  const el = $("mvc-"+safe);
+  if(el) el.style.borderColor = selColor;
+  $("macos-sel-name").textContent = "已选: "+name;
+  $("macos-dl-btn").disabled = false;
+  $("macos-prog").style.display = "none";
+  $("macos-result").style.display = "none";
+}
+
+async function startMacos(){
+  if(!_macosSelected){ toast("请先选择一个 macOS 版本","error"); return; }
+  $("macos-dl-btn").disabled = true;
+  $("macos-prog").style.display = "block";
+  $("macos-result").style.display = "none";
+  $("macos-bar").style.width = "0%";
+  $("macos-st").textContent = "正在连接 Apple 服务器...";
+  const r = await api("POST","/api/macos/download",{version:_macosSelected});
+  if(!r.task_id){ toast(r.error||"启动失败","error"); $("macos-dl-btn").disabled=false; return; }
+  toast("下载任务已启动，请等待...","info");
+  const tid = r.task_id;
+  const outdir = r.outdir || "";
+  const handler = e=>{
+    const d = JSON.parse(e.data);
+    if(d.task_id !== tid) return;
+    const pct = Math.max(0, d.progress);
+    $("macos-bar").style.width = pct + "%";
+    $("macos-st").textContent = d.detail;
+    if(d.status === "done"){
+      es.removeEventListener("progress", handler);
+      $("macos-dl-btn").disabled = false;
+      $("macos-result").style.display = "block";
+      $("macos-result").innerHTML =
+        `✅ <b>下载完成！</b><br>文件保存在：<code>${outdir}</code>`;
+      toast("macOS 镜像下载完成！","success");
+    } else if(d.status === "error"){
+      es.removeEventListener("progress", handler);
+      $("macos-dl-btn").disabled = false;
+      $("macos-bar").style.background = "var(--lb-err)";
+      toast("下载失败："+d.detail,"error");
+    }
+  };
+  es.addEventListener("progress", handler);
+}
+
+// ── Plist 编辑器 ─────────────────────────────
+async function loadPlist(){
+  const p=$("pl-p").value.trim();if(!p){toast("请输入路径","warn");return;}
+  const r=await api("GET",`/api/plist/read?path=${encodeURIComponent(p)}`);
+  if(r.error){toast(r.error,"error");return;}
+  plistPath=p;plistData=r.data;
+  $("plist-tree").innerHTML=renderNode(r.data,"root");
+  toast("已加载");
+}
+async function savePlist(){
+  if(!plistPath){toast("请先加载","warn");return;}
+  const r=await api("POST","/api/plist/write",{path:plistPath,data:plistData});
+  toast(r.message||r.error,r.error?"error":"success");
+}
+function renderNode(obj,key,depth=0){
+  if(typeof obj==="object"&&obj!==null&&!Array.isArray(obj)){
+    if(obj.__type==="data")return`<span class="pd">&lt;data:${obj.hex}&gt;</span>`;
+    if(obj.__type==="date")return`<span class="pv">${obj.value}</span>`;
+    const es2=Object.entries(obj);if(!es2.length)return"{}";
+    return`<details ${depth<2?"open":""}><summary style="cursor:pointer"><span class="pk">${key}</span> <span style="color:#446">(${es2.length})</span></summary>
+      <div class="ps">${es2.map(([k,v])=>`<div><span class="pk">${k}:</span> ${renderNode(v,k,depth+1)}</div>`).join("")}</div></details>`;
+  }if(Array.isArray(obj)){
+    if(!obj.length)return"[]";
+    return`<details><summary style="cursor:pointer"><span class="pk">[${key}]</span> <span style="color:#446">(${obj.length})</span></summary>
+      <div class="ps">${obj.map((v,i)=>`<div>${i}: ${renderNode(v,i,depth+1)}</div>`).join("")}</div></details>`;
+  }if(typeof obj==="boolean")return`<span class="${obj?"pt":"pf"}">${obj}</span>`;
+  return`<span class="pv">${obj}</span>`;
+}
+
+// ── 日志 ─────────────────────────────────────
+async function loadLog(){
+  const d=await api("GET","/api/log");
+  const box=$("log-box");box.innerHTML="";
+  d.lines.forEach(line=>{
+    const div=document.createElement("div");
+    const lv=line.includes("[WARN]")?"W":line.includes("[ERROR]")?"E":"I";
+    div.className=`l${lv}`;div.textContent=line.trim();box.appendChild(div);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+
+// ── 设置 ─────────────────────────────────────
+async function loadSettings(){
+  const d = await api("GET","/api/settings");
+  // 显示当前代理前缀
+  $("gh-proxy-cur").textContent = d.gh_proxy_prefix || "（无，直连）";
+  // 同步下拉框选中状态：根据 gh_proxy_nodes 匹配
+  const sel = $("gh-proxy-node");
+  const curPrefix = d.gh_proxy_prefix || "";
+  const nodes = d.gh_proxy_nodes || [];
+  // 遍历下拉框选项，匹配当前前缀
+  let matched = false;
+  for(let i=0; i < sel.options.length; i++){
+    const nodeName = sel.options[i].value;
+    // 在 GH_PROXY_NODES 字典里查找 value 对应的前缀
+    // 简化：如果前缀非空选第一项，空选最后项
+  }
+  if(!curPrefix){
+    sel.value = "关闭（直连 GitHub）";
+  } else {
+    sel.value = "gh.llkk.cc（推荐/Cloudflare）";
+  }
+  // 显示工作目录
+  const si = await api("GET","/api/system/info");
+  if(si.base_dir){
+    $("settings-dirs").innerHTML = [
+      ["工作目录",si.base_dir],
+      ["Kext 目录",si.base_dir+"/Kexts"],
+      ["EFI 目录", si.base_dir+"/EFI"],
+      ["macOS 目录",si.base_dir+"/macOS"],
+      ["ACPI 目录", si.base_dir+"/ACPI"],
+    ].map(([k,v])=>`<div><b style="color:var(--blue-hl)">${k}：</b>${v}</div>`).join("");
+  }
+}
+
+async function applyGhProxy(){
+  const node = $("gh-proxy-node").value;
+  const r = await api("POST","/api/settings",{gh_proxy_node: node});
+  if(r.ok){
+    $("gh-proxy-cur").textContent = r.gh_proxy_prefix || "（无，直连）";
+    $("gh-proxy-status").textContent = "✅ " + (r.message||"已保存");
+    toast(r.message||"GitHub 加速设置已更新","success");
+  } else {
+    toast(r.error||"设置失败","error");
+  }
+}
+
+// ── 鸣谢 ─────────────────────────────────────
+async function loadCredits(){
+  const data = await api("GET","/api/credits");
+  const grid = $("credits-grid");
+  if(!Array.isArray(data)||!data.length){
+    grid.innerHTML='<p style="color:var(--text4)">暂无数据</p>';return;
+  }
+  grid.innerHTML = data.map(p=>`
+    <div class="credit-card">
+      <img class="credit-avatar" src="${p.avatar}" alt="${p.name}"
+           onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2272%22 height=%2272%22%3E%3Crect width=%2272%22 height=%2272%22 rx=%2236%22 fill=%22%232a2d3a%22/%3E%3Ctext x=%2236%22 y=%2246%22 text-anchor=%22middle%22 font-size=%2228%22%3E🐾%3C/text%3E%3C/svg%3E'">
+      <div class="credit-name">${p.name}</div>
+      <div class="credit-desc">${p.desc}</div>
+      ${p.bilibili?`<a class="credit-link" href="${p.bilibili}" target="_blank" rel="noopener noreferrer">🎬 Bilibili: ${p.bilibili}</a>`:""}
+    </div>`).join("");
+}
+
+// ── 初始化 ───────────────────────────────────
+(async()=>{
+  applyTheme(localStorage.getItem("efi-theme")||"dark");
+  await _ensureTok();      // 预取 Token，存入 sessionStorage
+  es = await _connectSSE(); // 建立 SSE 连接（带 Token）
+  await loadSI();await loadTasks();
+})();
+</script>
+</body>
+</html>
+"""
