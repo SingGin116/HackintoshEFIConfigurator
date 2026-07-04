@@ -14,8 +14,13 @@
 | 🔌 Drivers | 一键应用 OC 驱动配置 |
 | 🖥️ SMBIOS | 机型信息配置与序列号生成 |
 | 🚀 Boot Args | 引导参数管理与快速切换 |
-| 💿 macOS 镜像 | 在线下载 macOS Recovery 镜像（断点续传） |
+| 💿 macOS 镜像 | 在线下载 macOS Recovery 镜像（断点续传 + 冷却机制） |
 | ✏️ EFI 编辑器 | 类 OCAT 风格的 plist 编辑器（独立页面，支持外部文件夹） |
+| 📂 项目管理 | 多 EFI 配置项目创建 / 切换 / 克隆 / 重命名 / 删除 |
+| 💾 备份 / 恢复 | 一键打包 EFI + Kexts + ACPI 为 ZIP 备份，支持恢复前自动快照 |
+| ✅ 配置校验 | 检查必装 Kext / ACPI / SMBIOS / UEFI Drivers / boot-args 合规性 |
+| 📤 导出 / 📥 导入 | EFI 配置导出为 ZIP 分享 / base64 上传导入 |
+| 🔍 硬件检测 | 自动识别 CPU / GPU / 网卡 / 声卡，推荐 Kext 与 SSDT |
 | ⚙️ TUI 设置面板 | 终端全屏设置面板 (`--settings`)，调整 GitHub 加速 / 端口 / 路径 |
 | 📋 日志 | 实时操作日志 + SSE 推送 |
 | 🌟 鸣谢 | 贡献者列表 |
@@ -81,6 +86,7 @@ HackintoshEFI/          # 工具自动生成的工作目录
 ├── KextCache/          # Kext 缓存
 ├── SSDT/               # ACPI 缓存
 ├── DriversCache/       # 驱动缓存
+├── Backups/            # 备份 ZIP 存放
 └── macOS/              # macOS Recovery 镜像
 ```
 
@@ -97,7 +103,68 @@ HackintoshEFI/          # 工具自动生成的工作目录
 
 **操作方式**：`↑↓` 选择项目、`← →` 修改值、`Enter` 编辑文本、`Q/Esc` 保存退出、`R` 恢复默认。
 
+> **WSL 用户注意**：TUI 面板已适配 WSL 终端，方向键全局 raw 模式管理，消除 cooked 模式间隙导致的乱码问题。
+
 所有设置保存到 `HackintoshEFI/settings.json`，下次启动自动生效。
+
+## 🆕 新增功能详解
+
+### 📂 项目管理
+
+支持创建多个 EFI 配置项目，方便多台机器或多种方案切换：
+
+- **创建 / 克隆 / 重命名 / 删除** EFI 配置项目
+- 一键**切换**当前活动项目
+- 路径越界安全检查，禁止访问工作目录外的路径
+
+### 💾 备份 / 恢复
+
+- **一键备份**：将当前 EFI + Kexts + ACPI 打包为带时间戳的 ZIP
+- **恢复**：选择历史备份恢复，恢复前自动创建当前状态快照
+- **下载 / 删除**：支持浏览器下载备份文件或清理旧备份
+
+### ✅ 配置校验
+
+保存 `config.plist` 前自动校验，检查项包括：
+
+| 检查项 | 说明 |
+|--------|------|
+| 必装 Kext | Lilu / VirtualSMC / WhateverGreen 是否存在 |
+| ACPI | ACPI Add 列表是否非空 |
+| SMBIOS | 机型 / 序列号 / 主板序列号是否完整 |
+| UEFI Drivers | Drivers 列表是否非空 |
+| boot-args | 是否包含 `-v`（verbose 模式建议） |
+
+### 📤 导出 / 📥 导入
+
+- **导出**：将当前 EFI 配置（含 Kexts、ACPI）打包为 ZIP，方便分享或迁移
+- **导入**：上传 ZIP 文件（base64 编码分块传输），自动解压部署
+
+### 🔍 硬件检测
+
+自动识别当前硬件并推荐配置：
+
+| 检测项 | 方式 |
+|--------|------|
+| CPU | Windows: PowerShell `Get-CimInstance` / Linux: `/proc/cpuinfo` |
+| GPU | Windows: `Win32_VideoController` / Linux: `lspci` |
+| 网卡 | Windows: `Win32_NetworkAdapter`（自动过滤虚拟网卡）/ Linux: `lspci` |
+| 声卡 | Windows: `Win32_SoundDevice` / Linux: `lspci` |
+
+**智能推荐**：根据 CPU 代际自动推荐对应 Kext 与 SSDT：
+- Intel 6-7 代 → Skylake/KabyLake 方案
+- Intel 8-9 代 → CoffeeLake 方案（含 SSDT-PMC）
+- Intel 10-11 代 → CometLake 方案（含 SSDT-AWAC）
+- Intel 12-14 代 → AlderLake 方案（含 SSDT-CPUR 大小核支持）
+- AMD → AMD 专用方案（含 SSDT-CPUR）
+
+> **注意**：Windows 硬件检测使用 PowerShell `Get-CimInstance` 替代已弃用的 `wmic`，并通过 UTF-8 编码输出确保中文正常显示。
+
+### 💿 macOS 镜像下载冷却
+
+为避免频繁请求导致下载失败，新增冷却机制：
+- 同一下载任务**进行中**时，重复请求返回 `429`（并发拦截）
+- 下载完成后 **60 秒冷却期**内再次请求返回 `429` + 剩余冷却秒数
 
 ## ⚠️ 注意事项
 
@@ -105,9 +172,10 @@ HackintoshEFI/          # 工具自动生成的工作目录
 2. **Token 鉴权**：启动时自动生成随机 Token，前端通过 API 获取后用于所有请求
 3. **端口占用**：如 8888 端口被占用，工具会自动递增寻找可用端口（最多尝试 20 个）；也可通过 `--port` 手动指定
 4. **网络依赖**：OpenCore / Kext 下载依赖 GitHub 访问，国内网络可能需要代理
-5. **macOS Recovery 镜像**：下载逻辑预留给用户自定义（`_api_macos_download` 方法）
+5. **macOS Recovery 镜像**：下载逻辑预留给用户自定义（`_api_macos_download` 方法），含冷却机制
 6. **权限**：工具会在脚本所在目录创建 `HackintoshEFI/` 文件夹，请确保有写入权限
 7. **外部文件编辑**：EFI 编辑器支持打开外部文件夹的 plist 文件，但禁止访问系统目录（如 `/System`、`C:\Windows`）
+8. **macOS 用户**：如使用 Homebrew 安装的 Python 遇到 `expat` 符号冲突错误，建议改用 [python.org](https://www.python.org/downloads/) 官方安装包或使用 `pyenv` 管理 Python 版本
 
 ## 🔒 安全特性
 
@@ -128,6 +196,7 @@ HackintoshEFI/          # 工具自动生成的工作目录
 | Windows 10/11 | ✅ 支持 | `.bat` 双击 / 命令行 |
 | macOS 10.15+ | ✅ 支持 | `.command` 双击 / 命令行 |
 | Linux | ✅ 支持 | 命令行 |
+| WSL | ✅ 支持 | 命令行（TUI 已适配方向键） |
 
 | 浏览器 | 状态 |
 |--------|------|
