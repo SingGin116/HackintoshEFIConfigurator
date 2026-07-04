@@ -2316,29 +2316,38 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         if sys.platform == "win32":
             try:
                 import subprocess
-                cpu_name = subprocess.check_output(["wmic", "cpu", "get", "Name", "/value"], text=True, errors="ignore")
-                cpu_name = cpu_name.strip().replace("Name=", "").split("\n")[0].strip()
-                info["cpu"]["name"] = cpu_name
-                if "Intel" in cpu_name:
-                    info["cpu"]["vendor"] = "Intel"
-                    info["cpu"]["gen"] = self._detect_intel_gen(cpu_name)
-                elif "AMD" in cpu_name:
-                    info["cpu"]["vendor"] = "AMD"
-                gpu_out = subprocess.check_output(["wmic", "path", "win32_VideoController", "get", "Name", "/value"], text=True, errors="ignore")
-                for line in gpu_out.splitlines():
-                    line = line.strip()
-                    if line.startswith("Name="):
-                        info["gpu"].append(line.replace("Name=", "").strip())
-                net_out = subprocess.check_output(["wmic", "nic", "get", "Name", "/value"], text=True, errors="ignore")
-                for line in net_out.splitlines():
-                    line = line.strip()
-                    if line.startswith("Name=") and "Virtual" not in line and "Hyper-V" not in line:
-                        info["network"].append(line.replace("Name=", "").strip())
-                audio_out = subprocess.check_output(["wmic", "path", "win32_SoundDevice", "get", "Name", "/value"], text=True, errors="ignore")
-                for line in audio_out.splitlines():
-                    line = line.strip()
-                    if line.startswith("Name="):
-                        info["audio"].append(line.replace("Name=", "").strip())
+                def _ps(cmd):
+                    return subprocess.check_output(
+                        ["powershell", "-NoProfile", "-Command", cmd],
+                        text=True, errors="ignore", timeout=15
+                    )
+                # CPU
+                cpu_name = _ps("(Get-CimInstance Win32_Processor).Name").strip()
+                if cpu_name:
+                    info["cpu"]["name"] = cpu_name
+                    if "Intel" in cpu_name:
+                        info["cpu"]["vendor"] = "Intel"
+                        info["cpu"]["gen"] = self._detect_intel_gen(cpu_name)
+                    elif "AMD" in cpu_name:
+                        info["cpu"]["vendor"] = "AMD"
+                # GPU
+                gpu_names = _ps("Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name").strip()
+                for g in gpu_names.splitlines():
+                    g = g.strip()
+                    if g:
+                        info["gpu"].append(g)
+                # Network (exclude virtual adapters)
+                net_names = _ps("Get-CimInstance Win32_NetworkAdapter | Where-Object { $_.NetConnectionStatus -and $_.Name -notmatch 'Virtual|Hyper-V|WAN|Bluetooth|Tunnel' } | Select-Object -ExpandProperty Name").strip()
+                for n in net_names.splitlines():
+                    n = n.strip()
+                    if n:
+                        info["network"].append(n)
+                # Audio
+                audio_names = _ps("Get-CimInstance Win32_SoundDevice | Select-Object -ExpandProperty Name").strip()
+                for a in audio_names.splitlines():
+                    a = a.strip()
+                    if a:
+                        info["audio"].append(a)
             except Exception as e:
                 info["error"] = f"硬件检测失败: {e}"
         elif sys.platform.startswith("linux"):
