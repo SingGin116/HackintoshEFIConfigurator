@@ -1,0 +1,151 @@
+# Hackintosh EFI Configurator
+
+纯 Python 标准库实现的黑苹果 EFI 配置 Web 工具，零第三方依赖，浏览器即界面。
+
+## ✨ 功能
+
+| 模块 | 说明 |
+|------|------|
+| 🧙 平台向导 | 选择硬件平台，自动匹配 SMBIOS / Boot Args / Drivers |
+| 📁 EFI 结构 | 可视化创建和浏览 EFI 分区目录结构 |
+| 🔧 OpenCore | 从 GitHub 下载、安装 OpenCore .efi 引导文件 |
+| 📦 Kext | 搜索、下载、部署内核扩展（含 GitHub 直链加速） |
+| 📋 ACPI / SSDT | 预编译 SSDT 下载与管理 |
+| 🔌 Drivers | 一键应用 OC 驱动配置 |
+| 🖥️ SMBIOS | 机型信息配置与序列号生成 |
+| 🚀 Boot Args | 引导参数管理与快速切换 |
+| 💿 macOS 镜像 | 在线下载 macOS Recovery 镜像（断点续传） |
+| ✏️ EFI 编辑器 | 类 OCAT 风格的 plist 编辑器（独立页面，支持外部文件夹） |
+| ⚙️ TUI 设置面板 | 终端全屏设置面板 (`--settings`)，调整 GitHub 加速 / 端口 / 路径 |
+| 📋 日志 | 实时操作日志 + SSE 推送 |
+| 🌟 鸣谢 | 贡献者列表 |
+
+## 🚀 快速开始
+
+### 系统要求
+
+- **Python** ≥ 3.8（仅标准库，无需安装任何第三方包）
+- **操作系统**：Windows 10+ / macOS 10.15+ / Linux
+
+### 启动方式
+
+**Windows — 双击启动**
+
+```
+双击 hackintosh_efi_configurator.bat
+```
+
+**macOS — 双击启动**
+
+```bash
+# 首次使用需要赋予执行权限
+chmod +x hackintosh_efi_configurator.command
+
+# 之后双击即可
+双击 hackintosh_efi_configurator.command
+```
+
+**命令行启动**
+
+```bash
+cd /path/to/project
+python hackintosh_efi_configurator.py
+
+# 指定端口
+python hackintosh_efi_configurator.py --port 9999
+
+# 不自动打开浏览器
+python hackintosh_efi_configurator.py --no-browser
+
+# TUI 设置面板 (终端全屏)
+python hackintosh_efi_configurator.py --settings
+
+# 查看帮助
+python hackintosh_efi_configurator.py --help
+```
+
+启动后浏览器会自动打开，默认访问 **http://localhost:8888**。如端口被占用会自动递增寻找可用端口。
+
+## 📁 目录结构
+
+```
+HackintoshEFI/          # 工具自动生成的工作目录
+├── EFI/                # EFI 分区根
+│   ├── OC/             # OpenCore 引导
+│   │   ├── Kexts/      # 内核扩展
+│   │   ├── ACPI/       # SSDT 文件
+│   │   ├── Drivers/    # .efi 驱动
+│   │   ├── Tools/      # OC 工具
+│   │   └── config.plist
+│   └── BOOT/
+├── KextCache/          # Kext 缓存
+├── SSDT/               # ACPI 缓存
+├── DriversCache/       # 驱动缓存
+└── macOS/              # macOS Recovery 镜像
+```
+
+## ⚙️ TUI 设置面板
+
+纯终端操作，无需浏览器（`python hackintosh_efi_configurator.py --settings`）：
+
+| 设置项 | 说明 |
+|--------|------|
+| GitHub 加速节点 | 切换 gh.llkk.cc / ghproxy.net / 直连 |
+| 下载保存路径 | 自定义 EFI / Kext / macOS 镜像存放目录 |
+| 启动端口 | 设置 Web 服务默认端口 |
+| 自动打开浏览器 | 开/关 |
+
+**操作方式**：`↑↓` 选择项目、`← →` 修改值、`Enter` 编辑文本、`Q/Esc` 保存退出、`R` 恢复默认。
+
+所有设置保存到 `HackintoshEFI/settings.json`，下次启动自动生效。
+
+## ⚠️ 注意事项
+
+1. **本机访问**：工具默认绑定 `127.0.0.1:8888`，仅限本机浏览器访问，不暴露到局域网
+2. **Token 鉴权**：启动时自动生成随机 Token，前端通过 API 获取后用于所有请求
+3. **端口占用**：如 8888 端口被占用，工具会自动递增寻找可用端口（最多尝试 20 个）；也可通过 `--port` 手动指定
+4. **网络依赖**：OpenCore / Kext 下载依赖 GitHub 访问，国内网络可能需要代理
+5. **macOS Recovery 镜像**：下载逻辑预留给用户自定义（`_api_macos_download` 方法）
+6. **权限**：工具会在脚本所在目录创建 `HackintoshEFI/` 文件夹，请确保有写入权限
+7. **外部文件编辑**：EFI 编辑器支持打开外部文件夹的 plist 文件，但禁止访问系统目录（如 `/System`、`C:\Windows`）
+
+## 🔒 安全特性
+
+| 特性 | 说明 |
+|------|------|
+| 本地绑定 | 仅监听 `127.0.0.1`，拒绝外部访问 |
+| Token 鉴权 | 随机 32 位 Token，一机一密 |
+| 路径防护 | 禁止工作目录外的越界访问，外部分开白名单机制 |
+| ZIP 安全 | 解压时校验路径防止 ZIP Slip 攻击 |
+| XSS 防护 | 前端统一转义用户输入 |
+| 请求限制 | POST Body 最大 10MB |
+| 安全 Header | CSP / X-Frame-Options / X-Content-Type-Options |
+
+## 🌐 支持平台
+
+| 桌面操作系统 | 状态 | 启动方式 |
+|-------------|------|---------|
+| Windows 10/11 | ✅ 支持 | `.bat` 双击 / 命令行 |
+| macOS 10.15+ | ✅ 支持 | `.command` 双击 / 命令行 |
+| Linux | ✅ 支持 | 命令行 |
+
+| 浏览器 | 状态 |
+|--------|------|
+| Chrome / Edge | ✅ 推荐 |
+| Firefox | ✅ 支持 |
+| Safari | ✅ 支持 |
+
+## 🤝 鸣谢
+
+感谢为本项目提供安全审计与测试反馈的群友：
+- **SDCOM**
+- **MQ-明秋**
+- **Bonny_07**
+- **小杨YANGJL**
+- **凌烁Linkstar**
+- **φ →（φ → φ）**
+- **Molloy**
+
+## 📄 许可
+
+本项目仅供学习与研究使用。请遵守相关国家/地区的法律法规。
