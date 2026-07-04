@@ -2395,7 +2395,13 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         """从 CPU 名称判断 Intel 代际。"""
         m = re.search(r"i[3579]-(\d+)", cpu_name)
         if m:
-            gen = m.group(1)[0]
+            num_str = m.group(1)
+            # 10th-14th gen: 型号开头两位数即为代际（10/11/12/13/14）
+            for two_digit in ['14', '13', '12', '11', '10']:
+                if num_str.startswith(two_digit):
+                    return f"第 {two_digit} 代"
+            # 2nd-9th gen: 第一位数字即为代际
+            gen = num_str[0]
             return f"第 {gen} 代"
         return "未知"
 
