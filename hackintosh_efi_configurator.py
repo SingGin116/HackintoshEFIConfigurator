@@ -2318,8 +2318,9 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 import subprocess
                 def _ps(cmd):
                     return subprocess.check_output(
-                        ["powershell", "-NoProfile", "-Command", cmd],
-                        text=True, errors="ignore", timeout=15
+                        ["powershell", "-NoProfile", "-Command",
+                         f"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; {cmd}"],
+                        text=True, encoding="utf-8", errors="ignore", timeout=15
                     )
                 # CPU
                 cpu_name = _ps("(Get-CimInstance Win32_Processor).Name").strip()
