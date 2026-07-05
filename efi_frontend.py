@@ -810,7 +810,7 @@ async function loadKexts(){
       +`<div style="display:flex;flex-wrap:wrap;gap:6px">`
       +inst.kexts.map(k=>`<div style="display:flex;align-items:center;gap:5px;background:#13151f;border:1px solid #2a2d3a;border-radius:6px;padding:5px 9px">
         <span style="font-size:.82rem">📦 ${escapeHtml(k)}</span>
-        <button class="btn bi sm" onclick="deploySingleKext(${JSON.stringify(k)})" title="部署到 EFI/OC/Kexts/">🚀</button>
+        <button class="btn bi sm" onclick="deploySingleKext('${escapeHtml(k).replace(/'/g, "\\'")}')" title="部署到 EFI/OC/Kexts/">🚀</button>
         </div>`).join("")+`</div>`;
     $("kext-deploy-area").style.display="block";
   }else{
@@ -825,9 +825,9 @@ function renderKexts(data){
       <p>${escapeHtml(k.desc)}</p>
       <div class="sub">📦 ${escapeHtml(k.repo)}</div>
       <div style="display:flex;gap:5px;margin-top:3px">
-        <button class="btn bp sm" onclick="dlKext(${JSON.stringify(k.name)})">⬇️ 下载</button>
-        ${k.installed?`<button class="btn bi sm" onclick="deploySingleKext(${JSON.stringify(k.name+'.kext')})" title="部署到 EFI">🚀 部署</button>`:""}
-        ${k.installed?`<button class="btn bd sm" onclick="delKext(${JSON.stringify(k.name)})">🗑️</button>`:""}
+        <button class="btn bp sm" onclick="dlKext('${escapeHtml(k.name).replace(/'/g, "\\'")}')">⬇️ 下载</button>
+        ${k.installed?`<button class="btn bi sm" onclick="deploySingleKext('${escapeHtml(k.name+'.kext').replace(/'/g, "\\'")}')" title="部署到 EFI">🚀 部署</button>`:""}
+        ${k.installed?`<button class="btn bd sm" onclick="delKext('${escapeHtml(k.name).replace(/'/g, "\\'")}')">🗑️</button>`:""}
       </div>
     </div>`).join("");
 }
@@ -886,8 +886,8 @@ async function loadACPI(){
       <div class="sub">平台: ${escapeHtml(s.platforms.join(", "))}</div>
       <div class="sub">文件: ${escapeHtml(s.filename)}</div>
       <div style="display:flex;gap:5px;margin-top:3px">
-        <button class="btn bp sm" onclick="dlSSdt(${JSON.stringify(s.name)})">⬇️ 下载</button>
-        ${s.installed?`<button class="btn bd sm" onclick="delSSdt(${JSON.stringify(s.filename)})">🗑️</button>`:""}
+        <button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">⬇️ 下载</button>
+        ${s.installed?`<button class="btn bd sm" onclick="delSSdt('${escapeHtml(s.filename).replace(/'/g, "\\'")}')">🗑️</button>`:""}
       </div>
     </div>`).join("");
 }
