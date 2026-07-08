@@ -48,10 +48,20 @@ from efi_data import (
 #  gh-proxy.com 全不可用（2026-05-22）
 GH_PROXY_NODES = {
     "gh.llkk.cc（推荐/Cloudflare）": "https://gh.llkk.cc/",
+    "ghfast.top（备用/多节点）":      "https://ghfast.top/",
     "gh-proxy.com（备用）":           "https://gh-proxy.com/",
     "ghproxy.net（备用）":           "https://ghproxy.net/",
     "关闭（直连 GitHub）":            "",
 }
+
+# 下载失败时自动轮询的镜像前缀列表（按可用性排序，实测优先级）
+# download_file 会在当前节点失败后依次尝试这些，最后回退直连
+_GH_PROXY_FALLBACKS = [
+    "https://gh.llkk.cc/",
+    "https://ghfast.top/",
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/",
+]
 # 当前使用的节点前缀，默认 gh.llkk.cc
 _gh_proxy_prefix: str = "https://gh.llkk.cc/"
 
@@ -442,16 +452,39 @@ def get_github_latest_release(repo: str, pattern: str | None = None):
         log(f"GitHub API 错误 [{repo}]: {e}", "WARN")
     return None
 
-def download_file(url: str, dest: Path, task_id: str, expected_sha256: str = "") -> bool:
-    proxied_url = proxy_url(url)
-    candidates   = [proxied_url]
-    if proxied_url != url:
-        candidates.append(url)   # 备用：直连原始地址
+def _build_download_candidates(url: str):
+    """把一个 GitHub 原始链接展开成 [(下载地址, 标签), ...] 候选列表。
+    顺序：当前选定代理 → 其余备用镜像 → 直连原始地址。
+    只对可加速的 GitHub 类链接套镜像；非 GitHub 链接只返回直连。
+    自动去重，保证每个地址只试一次。"""
+    candidates = []
+    seen = set()
 
-    for attempt, dl_url in enumerate(candidates, 1):
-        label = "代理" if dl_url != url else "直连"
+    def _add(dl_url, label):
+        if dl_url and dl_url not in seen:
+            seen.add(dl_url)
+            candidates.append((dl_url, label))
+
+    # 1) 当前选定的代理节点（proxy_url 会判断该链接是否可加速）
+    proxied = proxy_url(url)
+    if proxied != url:
+        _add(proxied, "代理")
+    # 2) 其余备用镜像（仅当该链接确实是 GitHub 类、能被加速时）
+    if proxied != url:
+        for node in _GH_PROXY_FALLBACKS:
+            _add(node + url, f"镜像 {urlparse(node).netloc}")
+    # 3) 直连原始地址（兜底）
+    _add(url, "直连")
+    return candidates
+
+
+def download_file(url: str, dest: Path, task_id: str, expected_sha256: str = "") -> bool:
+    candidates = _build_download_candidates(url)
+    total_tries = len(candidates)
+
+    for attempt, (dl_url, label) in enumerate(candidates, 1):
         push_progress(task_id, 0, "downloading",
-                      f"正在下载 {dest.name}（{label}，第{attempt}次）")
+                      f"正在下载 {dest.name}（{label}，第{attempt}/{total_tries}次）")
         try:
             req = urllib.request.Request(dl_url,
                                          headers={"User-Agent": "HackEFITool/2.0"})
@@ -486,11 +519,12 @@ def download_file(url: str, dest: Path, task_id: str, expected_sha256: str = "")
             return True
         except Exception as e:
             log(f"下载失败 [{label}] {dl_url}: {e}", "WARN")
-            push_progress(task_id, 0, "downloading" if attempt < len(candidates) else "error",
-                          f"⚠️ {label}下载失败: {e}" + (f"，正在尝试直连..." if attempt < len(candidates) else ""))
+            more = attempt < total_tries
+            push_progress(task_id, 0, "downloading" if more else "error",
+                          f"⚠️ {label}下载失败: {e}" + ("，正在尝试下一个节点..." if more else ""))
             if dest.exists():
                 dest.unlink(missing_ok=True)   # 清除不完整文件
-    push_progress(task_id, 0, "error", f"下载失败（代理和直连均不可用）: {dest.name}")
+    push_progress(task_id, 0, "error", f"下载失败（已尝试全部 {total_tries} 个节点，代理和直连均不可用）: {dest.name}")
     log(f"下载失败（所有节点）: {url}", "ERROR")
     return False
 
@@ -1546,9 +1580,16 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         out = []
         for name, info in ACPI_CATALOG.items():
             installed = (ACPI_DIR / info["filename"]).exists()
-            out.append({"name": name, "desc": info["desc"],
-                        "filename": info["filename"],
-                        "platforms": info["platforms"], "installed": installed})
+            entry = {"name": name, "desc": info["desc"],
+                     "filename": info["filename"],
+                     "platforms": info["platforms"], "installed": installed,
+                     "available": info.get("available", True),
+                     "unavailable_reason": info.get("unavailable_reason", ""),
+                     "source": info.get("source", "url")}
+            if info.get("source") == "opencore_release":
+                oc_file = OC_DIR / "extracted" / info["oc_path"]
+                entry["oc_release_available"] = oc_file.exists()
+            out.append(entry)
         self._json(200, out)
 
     def _api_acpi_installed(self):
@@ -1560,6 +1601,22 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         if name not in ACPI_CATALOG:
             return self._json(400, {"error": f"未知 SSDT: {name}"})
         info    = ACPI_CATALOG[name]
+        if not info.get("available", True):
+            reason = info.get("unavailable_reason", "该 SSDT 暂无可靠预编译下载源")
+            return self._json(400, {"error": f"{name} 不可下载：{reason}"})
+        # opencore_release 源：从本地已解压的 OC Release 复制，不走网络
+        if info.get("source") == "opencore_release":
+            oc_file = OC_DIR / "extracted" / info["oc_path"]
+            if not oc_file.exists():
+                return self._json(400, {"error": f"未找到 OpenCore Release 解压文件，请先在「OpenCore .efi」页面下载并安装 OpenCore Release"})
+            dest = ACPI_DIR / info["filename"]
+            try:
+                shutil.copy2(oc_file, dest)
+                log(f"SSDT 已从 OpenCore Release 提取: {info['filename']}")
+                broadcast_event("acpi_installed", {"name": name, "filename": info["filename"]})
+                return self._json(200, {"message": f"{info['filename']} 已从 OpenCore Release 提取"})
+            except Exception as e:
+                return self._json(500, {"error": str(e)})
         task_id = f"acpi_{name}_{int(time.time())}"
         def worker():
             dest = ACPI_DIR / info["filename"]
@@ -2627,24 +2684,36 @@ def _find_free_port(preferred: int = 8888, max_tries: int = 20) -> int:
     return -1  # 全部失败
 
 def _open_browser(url: str):
-    """跨平台自动打开浏览器。"""
-    import subprocess
+    """跨平台自动打开浏览器（使用标准库 webbrowser 模块）。"""
+    import webbrowser
     try:
-        if sys.platform == "win32":
-            os.startfile(url)  # type: ignore
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except Exception:
-        pass  # 打开失败不阻塞启动
+        # webbrowser.open 内部会根据平台选择 os.startfile / open / xdg-open 等
+        # new=2 表示在新标签页打开，autoraise=True 让窗口前置
+        ok = webbrowser.open(url, new=2, autoraise=True)
+        if not ok:
+            # webbrowser.open 返回 False 时回退到手动调用
+            import subprocess
+            if sys.platform == "win32":
+                os.startfile(url)  # type: ignore
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                # Linux: 依次尝试 xdg-open / sensible-browser / x-www-browser
+                for cmd in (["xdg-open", url], ["sensible-browser", url], ["x-www-browser", url]):
+                    try:
+                        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        return
+                    except FileNotFoundError:
+                        continue
+    except Exception as e:
+        log(f"自动打开浏览器失败: {e}，请手动访问 {url}")
 
 # ── 设置文件路径 ──
 SETTINGS_FILE = BASE_DIR / "settings.json"
 
 def _load_settings_file() -> dict:
     """从 settings.json 加载用户设置，合并默认值。"""
-    defaults = {"gh_proxy_node": "gh.llkk.cc（推荐/Cloudflare）", "download_path": "", "port": 8888, "no_browser": False}
+    defaults = {"gh_proxy_node": "gh.llkk.cc（推荐/Cloudflare）", "download_path": "", "port": 8888, "auto_browser": True}
     if SETTINGS_FILE.exists():
         try:
             with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
@@ -2652,6 +2721,11 @@ def _load_settings_file() -> dict:
             defaults.update(user)
         except Exception:
             pass
+    # 向后兼容：旧版使用 no_browser（True=不打开），新版使用 auto_browser（True=打开）
+    if "no_browser" in defaults and "auto_browser" not in defaults:
+        defaults["auto_browser"] = not defaults.pop("no_browser")
+    elif "no_browser" in defaults:
+        defaults.pop("no_browser")  # 两个都存在时以 auto_browser 为准，删除旧字段
     return defaults
 
 def _apply_settings(settings: dict):
@@ -2720,7 +2794,7 @@ def main():
     if user_port == DEFAULT_PORT:
         user_port = cfg.get("port", DEFAULT_PORT)
     if not no_browser:
-        no_browser = cfg.get("no_browser", False)
+        no_browser = not cfg.get("auto_browser", True)
     _apply_settings(cfg)
 
     if cfg.get("download_path"):

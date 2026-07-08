@@ -2,5 +2,5 @@
   "gh_proxy_node": "gh.llkk.cc（推荐/Cloudflare）",
   "download_path": "",
   "port": 8888,
-  "no_browser": true
+  "auto_browser": true
 }

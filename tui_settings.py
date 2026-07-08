@@ -75,7 +75,7 @@ DEFAULT_SETTINGS = {
     "gh_proxy_node": "gh.llkk.cc（推荐/Cloudflare）",
     "download_path": "",
     "port": 8888,
-    "no_browser": False,
+    "auto_browser": True,
 }
 
 # 代理节点列表（与主程序同步）
@@ -107,6 +107,11 @@ def load_settings() -> dict:
                 user = json.load(f)
             merged = dict(DEFAULT_SETTINGS)
             merged.update(user)
+            # 向后兼容：旧版 no_browser(True=不打开) → auto_browser(True=打开)
+            if "no_browser" in merged and "auto_browser" not in merged:
+                merged["auto_browser"] = not merged.pop("no_browser")
+            elif "no_browser" in merged:
+                merged.pop("no_browser")
             return merged
         except Exception:
             pass
@@ -150,7 +155,7 @@ class TUISettings:
             {"key": "_header3", "label": "服务与端口",              "type": TYPE_INFO},
             {"key": "port",     "label": "  启动端口",             "type": TYPE_NUMBER,
              "min": 1024, "max": 65535},
-            {"key": "no_browser", "label": "  自动打开浏览器",      "type": TYPE_BOOL},
+            {"key": "auto_browser", "label": "  自动打开浏览器",      "type": TYPE_BOOL},
             {"key": "_div3",    "label": "",                       "type": TYPE_INFO},
             {"key": "_footer",  "label": "",                       "type": TYPE_INFO},
         ]
