@@ -69,7 +69,7 @@ python hackintosh_efi_configurator.py --settings
 python hackintosh_efi_configurator.py --help
 ```
 
-启动后浏览器会自动打开，默认访问 **http://localhost:8888**。如端口被占用会自动递增寻找可用端口。
+启动后浏览器会自动打开，默认访问 `http://localhost:8888`。如端口被占用会自动递增寻找可用端口。
 
 ## 📁 目录结构
 
