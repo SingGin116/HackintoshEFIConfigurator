@@ -879,17 +879,33 @@ async function deployKexts(){
 async function loadACPI(){
   const cat=await api("GET","/api/acpi/catalog");
   acpiAll=cat;
-  $("acpi-grid").innerHTML=cat.map(s=>`
-    <div class="ic-card">
-      <h3>${escapeHtml(s.name)} ${s.installed?'<span class="BI">✓ 已下载</span>':'<span class="BM">未下载</span>'}</h3>
+  $("acpi-grid").innerHTML=cat.map(s=>{
+    const na=s.available===false;
+    const isOC=s.source==='opencore_release';
+    const ocNA=isOC&&!s.oc_release_available;
+    const dimmed=na||ocNA;
+    let badge;
+    if(na) badge='<span class="BM">✗ 不可用</span>';
+    else if(isOC) badge='<span style="font-size:.7rem;background:#335;color:#9af;border-radius:3px;padding:1px 4px">OC Release</span>&nbsp;'+(s.installed?'<span class="BI">✓ 已提取</span>':'<span class="BM">未提取</span>');
+    else badge=s.installed?'<span class="BI">✓ 已下载</span>':'<span class="BM">未下载</span>';
+    let actionBtn;
+    if(na) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5">⬇️ 不可用</button>`;
+    else if(ocNA) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5" title="请先在「OpenCore .efi」页面下载 OpenCore Release">📋 需先下载 OC</button>`;
+    else if(isOC) actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">📋 从 OC 提取</button>`;
+    else actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">⬇️ 下载</button>`;
+    return `
+    <div class="ic-card"${dimmed?' style="opacity:.6"':''}>
+      <h3>${escapeHtml(s.name)} ${badge}</h3>
       <p>${escapeHtml(s.desc)}</p>
       <div class="sub">平台: ${escapeHtml(s.platforms.join(", "))}</div>
       <div class="sub">文件: ${escapeHtml(s.filename)}</div>
+      ${na?`<div class="sub" style="color:#e88">⚠️ ${escapeHtml(s.unavailable_reason||"暂无可用下载源")}</div>`:""}
+      ${ocNA?`<div class="sub" style="color:#e88">⚠️ 需先在「OpenCore .efi」页面下载 OpenCore Release</div>`:""}
       <div style="display:flex;gap:5px;margin-top:3px">
-        <button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">⬇️ 下载</button>
+        ${actionBtn}
         ${s.installed?`<button class="btn bd sm" onclick="delSSdt('${escapeHtml(s.filename).replace(/'/g, "\\'")}')">🗑️</button>`:""}
       </div>
-    </div>`).join("");
+    </div>`;}).join("");
 }
 async function loadACPIInst(){
   const d=await api("GET","/api/acpi/installed");

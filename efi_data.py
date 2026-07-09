@@ -56,7 +56,8 @@ ACPI_CATALOG = {
     "SSDT-SBUS-MCHC": {
         "desc": "SMBus 和 MCHC 修复",
         "platforms": ["desktop_intel", "laptop_intel"],
-        "url": f"{_SSDT_BASE}/SSDT-SBUS-MCHC.aml",
+        "source": "opencore_release",
+        "oc_path": "Docs/AcpiSamples/Binaries/SSDT-SBUS-MCHC.aml",
         "filename": "SSDT-SBUS-MCHC.aml",
         "comment": "SMBus and MCHC fix"
     },
@@ -65,7 +66,9 @@ ACPI_CATALOG = {
         "platforms": ["desktop_intel", "laptop_intel"],
         "url": f"{_SSDT_BASE}/SSDT-HPET.aml",
         "filename": "SSDT-HPET.aml",
-        "comment": "IRQ conflict fix"
+        "comment": "IRQ conflict fix",
+        "available": False,
+        "unavailable_reason": "dortania 已移除预编译版；HPET 补丁需按主板 IRQ 定制，请用 SSDTTime 自行生成",
     },
     "SSDT-IMEI": {
         "desc": "Intel ME 接口（Sandy/Ivy Bridge）",
@@ -86,7 +89,9 @@ ACPI_CATALOG = {
         "platforms": ["laptop_intel"],
         "url": f"{_SSDT_BASE}/SSDT-GPI0.aml",
         "filename": "SSDT-GPI0.aml",
-        "comment": "GPIO pin for I2C touchpad"
+        "comment": "GPIO pin for I2C touchpad",
+        "available": False,
+        "unavailable_reason": "dortania 已移除预编译版；GPIO 地址因机型而异，请用 SSDTTime/GPIO 教程自行生成",
     },
     "SSDT-XOSI": {
         "desc": "ACPI OS 兼容性补丁（I2C 触控板必装）",
