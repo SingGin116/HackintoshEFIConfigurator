@@ -139,6 +139,26 @@ OC_TOOLS = {
 #  平台向导推荐配置
 # ─────────────────────────────────────────────
 PLATFORM_GUIDE = {
+    # ════════════════════════════════════════════
+    #  台式机
+    # ════════════════════════════════════════════
+    "desktop_intel_4_5": {
+        "name": "台式机 Intel 4/5代 (Haswell/Broadwell)",
+        "smbios": "iMac15,1", "min_macos": "10.10",
+        "kexts":  ["Lilu", "VirtualSMC", "WhateverGreen", "AppleALC", "IntelMausi"],
+        "ssdts":  ["SSDT-PLUG", "SSDT-EC", "SSDT-SBUS-MCHC"],
+        "drivers": ["OpenRuntime.efi", "OpenHfsPlus.efi"],
+        "kernel_quirks": {
+            "DisableIoMapper": True, "DisableLinkeditJettison": True,
+            "PanicNoKextDump": True, "PowerTimeoutKernelPanic": True,
+        },
+        "booter_quirks": {
+            "AvoidRuntimeDefrag": True, "EnableSafeModeSlide": True,
+            "ProvideCustomSlide": True, "RebuildAppleMemoryMap": True,
+            "SetupVirtualMap": True, "SyncRuntimePermissions": True,
+        },
+        "boot_args": "-v keepsyms=1",
+    },
     "desktop_intel_6_7": {
         "name": "台式机 Intel 6/7代 (Skylake/Kaby Lake)",
         "smbios": "iMac18,3", "min_macos": "10.12",
@@ -209,6 +229,23 @@ PLATFORM_GUIDE = {
         },
         "boot_args": "-v keepsyms=1 revpatch=sbvmm,cpuname",
     },
+    "desktop_intel_hedt": {
+        "name": "台式机 Intel HEDT (X79/X99/X299)",
+        "smbios": "iMacPro1,1", "min_macos": "10.13",
+        "kexts":  ["Lilu", "VirtualSMC", "WhateverGreen", "AppleALC", "IntelMausi", "RestrictEvents"],
+        "ssdts":  ["SSDT-PLUG", "SSDT-EC", "SSDT-UNC", "SSDT-SBUS-MCHC"],
+        "drivers": ["OpenRuntime.efi", "OpenHfsPlus.efi"],
+        "kernel_quirks": {
+            "DisableIoMapper": True, "DisableLinkeditJettison": True,
+            "PanicNoKextDump": True, "PowerTimeoutKernelPanic": True,
+        },
+        "booter_quirks": {
+            "AvoidRuntimeDefrag": True, "EnableSafeModeSlide": True,
+            "ProvideCustomSlide": True, "RebuildAppleMemoryMap": True,
+            "SetupVirtualMap": True, "SyncRuntimePermissions": True,
+        },
+        "boot_args": "-v keepsyms=1 revpatch=sbvmm,cpuname",
+    },
     "desktop_amd_ryzen": {
         "name": "台式机 AMD Ryzen (Zen/Zen2/Zen3/Zen4)",
         "smbios": "MacPro7,1", "min_macos": "10.15",
@@ -227,12 +264,53 @@ PLATFORM_GUIDE = {
         },
         "boot_args": "-v keepsyms=1",
     },
+    # ════════════════════════════════════════════
+    #  笔记本
+    # ════════════════════════════════════════════
+    "laptop_intel_4_5": {
+        "name": "笔记本 Intel 4/5代 (Haswell/Broadwell)",
+        "smbios": "MacBookPro12,1", "min_macos": "10.10",
+        "kexts":  ["Lilu", "VirtualSMC", "WhateverGreen", "AppleALC",
+                   "VoodooPS2", "ECEnabler", "BrightnessKeys"],
+        "ssdts":  ["SSDT-PLUG", "SSDT-EC-LAPTOP", "SSDT-PNLF",
+                   "SSDT-SBUS-MCHC", "SSDT-XOSI"],
+        "drivers": ["OpenRuntime.efi", "OpenHfsPlus.efi"],
+        "kernel_quirks": {
+            "DisableIoMapper": True, "DisableLinkeditJettison": True,
+            "PanicNoKextDump": True, "PowerTimeoutKernelPanic": True,
+        },
+        "booter_quirks": {
+            "AvoidRuntimeDefrag": True, "EnableSafeModeSlide": True,
+            "ProvideCustomSlide": True, "RebuildAppleMemoryMap": True,
+            "SetupVirtualMap": True, "SyncRuntimePermissions": True,
+        },
+        "boot_args": "-v keepsyms=1",
+    },
     "laptop_intel_6_7": {
         "name": "笔记本 Intel 6/7代 (Skylake/Kaby Lake)",
         "smbios": "MacBookPro14,1", "min_macos": "10.12",
         "kexts":  ["Lilu", "VirtualSMC", "WhateverGreen", "AppleALC",
                    "VoodooPS2", "VoodooI2C", "ECEnabler", "BrightnessKeys"],
         "ssdts":  ["SSDT-PLUG", "SSDT-EC-LAPTOP", "SSDT-PNLF",
+                   "SSDT-SBUS-MCHC", "SSDT-XOSI", "SSDT-GPI0"],
+        "drivers": ["OpenRuntime.efi", "OpenHfsPlus.efi"],
+        "kernel_quirks": {
+            "DisableIoMapper": True, "DisableLinkeditJettison": True,
+            "PanicNoKextDump": True, "PowerTimeoutKernelPanic": True,
+        },
+        "booter_quirks": {
+            "AvoidRuntimeDefrag": True, "EnableSafeModeSlide": True,
+            "ProvideCustomSlide": True, "RebuildAppleMemoryMap": True,
+            "SetupVirtualMap": True, "SyncRuntimePermissions": True,
+        },
+        "boot_args": "-v keepsyms=1",
+    },
+    "laptop_intel_8_9": {
+        "name": "笔记本 Intel 8/9代 (Coffee Lake/Whiskey Lake)",
+        "smbios": "MacBookPro15,2", "min_macos": "10.13",
+        "kexts":  ["Lilu", "VirtualSMC", "WhateverGreen", "AppleALC",
+                   "VoodooPS2", "VoodooI2C", "ECEnabler", "BrightnessKeys", "NVMeFix"],
+        "ssdts":  ["SSDT-PLUG", "SSDT-EC-LAPTOP", "SSDT-AWAC", "SSDT-PNLF",
                    "SSDT-SBUS-MCHC", "SSDT-XOSI", "SSDT-GPI0"],
         "drivers": ["OpenRuntime.efi", "OpenHfsPlus.efi"],
         "kernel_quirks": {
@@ -264,6 +342,48 @@ PLATFORM_GUIDE = {
             "SetupVirtualMap": True, "SyncRuntimePermissions": True,
         },
         "boot_args": "-v keepsyms=1",
+    },
+    "laptop_intel_12_13": {
+        "name": "笔记本 Intel 12/13/14代 (Alder/Raptor Lake)",
+        "smbios": "MacBookPro18,3", "min_macos": "12.0",
+        "kexts":  ["Lilu", "VirtualSMC", "WhateverGreen", "AppleALC",
+                   "VoodooPS2", "VoodooI2C", "ECEnabler", "BrightnessKeys",
+                   "NVMeFix", "RestrictEvents"],
+        "ssdts":  ["SSDT-PLUG", "SSDT-EC-LAPTOP", "SSDT-AWAC", "SSDT-PNLF",
+                   "SSDT-SBUS-MCHC", "SSDT-XOSI", "SSDT-GPI0"],
+        "drivers": ["OpenRuntime.efi", "OpenHfsPlus.efi"],
+        "kernel_quirks": {
+            "DisableIoMapper": True, "DisableLinkeditJettison": True,
+            "PanicNoKextDump": True, "PowerTimeoutKernelPanic": True,
+            "ProvideCurrentCpuInfo": True,
+        },
+        "booter_quirks": {
+            "AvoidRuntimeDefrag": True, "EnableSafeModeSlide": True,
+            "ProvideCustomSlide": True, "RebuildAppleMemoryMap": True,
+            "SetupVirtualMap": True, "SyncRuntimePermissions": True,
+            "DevirtualiseMmio": True,
+        },
+        "boot_args": "-v keepsyms=1 revpatch=sbvmm,cpuname",
+    },
+    "laptop_amd_ryzen": {
+        "name": "笔记本 AMD Ryzen (Zen/Zen2/Zen3/Zen4)",
+        "smbios": "MacPro7,1", "min_macos": "10.15",
+        "kexts":  ["Lilu", "VirtualSMC", "WhateverGreen", "AppleALC",
+                   "VoodooPS2", "VoodooI2C", "ECEnabler", "BrightnessKeys",
+                   "NVMeFix", "RestrictEvents"],
+        "ssdts":  ["SSDT-EC-LAPTOP", "SSDT-CPUR", "SSDT-PNLF", "SSDT-XOSI", "SSDT-GPI0"],
+        "drivers": ["OpenRuntime.efi", "OpenHfsPlus.efi"],
+        "kernel_quirks": {
+            "DisableIoMapper": True, "DisableLinkeditJettison": True,
+            "PanicNoKextDump": True, "PowerTimeoutKernelPanic": True,
+            "ProvideCurrentCpuInfo": True,
+        },
+        "booter_quirks": {
+            "AvoidRuntimeDefrag": True, "EnableSafeModeSlide": True,
+            "ProvideCustomSlide": True, "RebuildAppleMemoryMap": True,
+            "SetupVirtualMap": True, "SyncRuntimePermissions": True,
+        },
+        "boot_args": "-v keepsyms=1 revpatch=sbvmm,asset,cpuname",
     },
 }
 

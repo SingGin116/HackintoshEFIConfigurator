@@ -212,13 +212,23 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
       <div><label>平台类型</label>
         <select id="wz-p" onchange="wzPreview()">
           <option value="">— 选择平台 —</option>
-          <option value="desktop_intel_6_7">台式机 Intel 6/7代 (Skylake/Kaby Lake)</option>
-          <option value="desktop_intel_8_9">台式机 Intel 8/9代 (Coffee Lake)</option>
-          <option value="desktop_intel_10">台式机 Intel 10/11代 (Comet/Rocket Lake)</option>
-          <option value="desktop_intel_12_13">台式机 Intel 12/13/14代 (Alder/Raptor Lake)</option>
-          <option value="desktop_amd_ryzen">台式机 AMD Ryzen (Zen1~Zen4)</option>
-          <option value="laptop_intel_6_7">笔记本 Intel 6/7代 (Skylake/Kaby Lake)</option>
-          <option value="laptop_intel_10_11">笔记本 Intel 10/11代 (Ice/Tiger Lake)</option>
+          <optgroup label="🖥️ 台式机">
+            <option value="desktop_intel_4_5">台式机 Intel 4/5代 (Haswell/Broadwell)</option>
+            <option value="desktop_intel_6_7">台式机 Intel 6/7代 (Skylake/Kaby Lake)</option>
+            <option value="desktop_intel_8_9">台式机 Intel 8/9代 (Coffee Lake/Comet Lake)</option>
+            <option value="desktop_intel_10">台式机 Intel 10/11代 (Comet/Rocket Lake)</option>
+            <option value="desktop_intel_12_13">台式机 Intel 12/13/14代 (Alder/Raptor Lake)</option>
+            <option value="desktop_intel_hedt">台式机 Intel HEDT (X79/X99/X299)</option>
+            <option value="desktop_amd_ryzen">台式机 AMD Ryzen (Zen1~Zen4)</option>
+          </optgroup>
+          <optgroup label="💻 笔记本">
+            <option value="laptop_intel_4_5">笔记本 Intel 4/5代 (Haswell/Broadwell)</option>
+            <option value="laptop_intel_6_7">笔记本 Intel 6/7代 (Skylake/Kaby Lake)</option>
+            <option value="laptop_intel_8_9">笔记本 Intel 8/9代 (Coffee Lake/Whiskey Lake)</option>
+            <option value="laptop_intel_10_11">笔记本 Intel 10/11代 (Ice/Tiger Lake)</option>
+            <option value="laptop_intel_12_13">笔记本 Intel 12/13/14代 (Alder/Raptor Lake)</option>
+            <option value="laptop_amd_ryzen">笔记本 AMD Ryzen (Zen1~Zen4)</option>
+          </optgroup>
         </select>
       </div>
       <div><label>config.plist 路径</label><input id="wz-c" placeholder="先创建 EFI 结构或手动填写"></div>

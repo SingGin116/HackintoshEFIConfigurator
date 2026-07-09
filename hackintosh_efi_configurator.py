@@ -2469,7 +2469,13 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         vendor = cpu.get("vendor", "")
         gen = cpu.get("gen", "")
         if vendor == "Intel":
-            if "第 6" in gen or "第 7" in gen:
+            if "第 4" in gen or "第 5" in gen:
+                recs.append({"type": "platform", "value": "Haswell/Broadwell", "desc": "4-5 代 Intel 平台"})
+                recs.append({"type": "kext", "value": "AppleALC", "desc": "声卡驱动"})
+                recs.append({"type": "kext", "value": "IntelMausi", "desc": "Intel 网卡驱动"})
+                recs.append({"type": "ssdt", "value": "SSDT-PLUG", "desc": "CPU 电源管理"})
+                recs.append({"type": "ssdt", "value": "SSDT-EC", "desc": "EC 控制器补丁"})
+            elif "第 6" in gen or "第 7" in gen:
                 recs.append({"type": "platform", "value": "Skylake/KabyLake", "desc": "6-7 代 Intel 平台"})
                 recs.append({"type": "kext", "value": "AppleALC", "desc": "声卡驱动"})
                 recs.append({"type": "ssdt", "value": "SSDT-PLUG", "desc": "CPU 电源管理"})
