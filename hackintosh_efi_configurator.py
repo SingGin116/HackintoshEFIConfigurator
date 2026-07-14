@@ -636,9 +636,11 @@ def get_disk_info():
     try:
         total, used, free = shutil.disk_usage(str(BASE_DIR))
         info["base_dir"]      = str(BASE_DIR)
-        info["disk_total_gb"] = round(total / 1e9, 2)
-        info["disk_free_gb"]  = round(free  / 1e9, 2)
-        info["disk_used_gb"]  = round(used  / 1e9, 2)
+        # 使用 1024**3 (二进制 GiB) 而非 1e9 (十进制 GB)，与 Windows 资源管理器显示一致
+        _GB = 1024 ** 3
+        info["disk_total_gb"] = round(total / _GB, 2)
+        info["disk_free_gb"]  = round(free  / _GB, 2)
+        info["disk_used_gb"]  = round(used  / _GB, 2)
     except Exception:
         pass
     return info
