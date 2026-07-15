@@ -1580,6 +1580,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
     # ── ACPI ─────────────────────────────────
     def _api_acpi_catalog(self):
         out = []
+        oc_bin_dir = OC_DIR / "extracted" / "Docs" / "AcpiSamples" / "Binaries"
         for name, info in ACPI_CATALOG.items():
             installed = (ACPI_DIR / info["filename"]).exists()
             entry = {"name": name, "desc": info["desc"],
@@ -1588,9 +1589,11 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                      "available": info.get("available", True),
                      "unavailable_reason": info.get("unavailable_reason", ""),
                      "source": info.get("source", "url")}
+            # 标记是否可从 OpenCore Release 提取（避免走代理下载）
+            oc_file = oc_bin_dir / info["filename"]
+            entry["oc_release_available"] = oc_file.exists()
             if info.get("source") == "opencore_release":
-                oc_file = OC_DIR / "extracted" / info["oc_path"]
-                entry["oc_release_available"] = oc_file.exists()
+                entry["oc_release_path"] = info["oc_path"]
             out.append(entry)
         self._json(200, out)
 
@@ -1611,14 +1614,13 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             oc_file = OC_DIR / "extracted" / info["oc_path"]
             if not oc_file.exists():
                 return self._json(400, {"error": f"未找到 OpenCore Release 解压文件，请先在「OpenCore .efi」页面下载并安装 OpenCore Release"})
-            dest = ACPI_DIR / info["filename"]
-            try:
-                shutil.copy2(oc_file, dest)
-                log(f"SSDT 已从 OpenCore Release 提取: {info['filename']}")
-                broadcast_event("acpi_installed", {"name": name, "filename": info["filename"]})
-                return self._json(200, {"message": f"{info['filename']} 已从 OpenCore Release 提取"})
-            except Exception as e:
-                return self._json(500, {"error": str(e)})
+            return self._copy_ssdt_from_oc(oc_file, info, name, "从 OpenCore Release 提取")
+        # url 源：先检查 OC Release 同名文件，命中则走本地（避免消耗代理次数）
+        oc_bin_dir = OC_DIR / "extracted" / "Docs" / "AcpiSamples" / "Binaries"
+        oc_cached  = oc_bin_dir / info["filename"]
+        if oc_cached.exists():
+            return self._copy_ssdt_from_oc(oc_cached, info, name, "从 OpenCore Release 提取（避免下载）")
+        # 本地无缓存，走网络下载
         task_id = f"acpi_{name}_{int(time.time())}"
         def worker():
             dest = ACPI_DIR / info["filename"]
@@ -1627,6 +1629,17 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 broadcast_event("acpi_installed", {"name": name, "filename": info["filename"]})
         threading.Thread(target=worker, daemon=True).start()
         self._json(200, {"task_id": task_id})
+
+    def _copy_ssdt_from_oc(self, oc_file, info, display_name, action_label):
+        """从已解压的 OpenCore Release 复制 SSDT 到 ACPI_DIR。"""
+        dest = ACPI_DIR / info["filename"]
+        try:
+            shutil.copy2(oc_file, dest)
+            log(f"SSDT {action_label}: {info['filename']}")
+            broadcast_event("acpi_installed", {"name": display_name, "filename": info["filename"]})
+            return self._json(200, {"message": f"{info['filename']} {action_label}完成"})
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
 
     def _api_acpi_register(self, body):
         """将 SSDT .aml 注册到 ACPI.Add 并复制到 EFI/OC/ACPI/"""

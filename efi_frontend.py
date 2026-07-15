@@ -892,16 +892,19 @@ async function loadACPI(){
   $("acpi-grid").innerHTML=cat.map(s=>{
     const na=s.available===false;
     const isOC=s.source==='opencore_release';
+    const ocAvail=s.oc_release_available===true;  // url 源但 OC Release 里有同名文件
     const ocNA=isOC&&!s.oc_release_available;
     const dimmed=na||ocNA;
     let badge;
     if(na) badge='<span class="BM">✗ 不可用</span>';
     else if(isOC) badge='<span style="font-size:.7rem;background:#335;color:#9af;border-radius:3px;padding:1px 4px">OC Release</span>&nbsp;'+(s.installed?'<span class="BI">✓ 已提取</span>':'<span class="BM">未提取</span>');
+    else if(ocAvail) badge='<span style="font-size:.7rem;background:#353;color:#bc8;border-radius:3px;padding:1px 4px">OC 缓存</span>&nbsp;'+(s.installed?'<span class="BI">✓ 已下载</span>':'<span class="BM">未下载</span>');
     else badge=s.installed?'<span class="BI">✓ 已下载</span>':'<span class="BM">未下载</span>';
     let actionBtn;
     if(na) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5">⬇️ 不可用</button>`;
     else if(ocNA) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5" title="请先在「OpenCore .efi」页面下载 OpenCore Release">📋 需先下载 OC</button>`;
     else if(isOC) actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">📋 从 OC 提取</button>`;
+    else if(ocAvail) actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')" title="OC Release 中已有同名文件，将直接从本地复制（不消耗代理）">📋 从 OC 提取</button>`;
     else actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">⬇️ 下载</button>`;
     return `
     <div class="ic-card"${dimmed?' style="opacity:.6"':''}>
@@ -911,6 +914,7 @@ async function loadACPI(){
       <div class="sub">文件: ${escapeHtml(s.filename)}</div>
       ${na?`<div class="sub" style="color:#e88">⚠️ ${escapeHtml(s.unavailable_reason||"暂无可用下载源")}</div>`:""}
       ${ocNA?`<div class="sub" style="color:#e88">⚠️ 需先在「OpenCore .efi」页面下载 OpenCore Release</div>`:""}
+      ${ocAvail&&!isOC?`<div class="sub" style="color:#bc8">💡 OpenCore Release 已有同名文件，将直接复制避免下载</div>`:""}
       <div style="display:flex;gap:5px;margin-top:3px">
         ${actionBtn}
         ${s.installed?`<button class="btn bd sm" onclick="delSSdt('${escapeHtml(s.filename).replace(/'/g, "\\'")}')">🗑️</button>`:""}
