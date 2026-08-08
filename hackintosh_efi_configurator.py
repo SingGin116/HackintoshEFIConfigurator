@@ -1067,9 +1067,15 @@ _RECOVERY_GUIDE_HTML = r"""<!DOCTYPE html>
 </p>
 
 <div class="back">
-  <a href="/">← 返回主界面</a>
+  <a href="javascript:void(0)" onclick="goHome()">← 返回主界面</a>
 </div>
 
+<script>
+function goHome(){
+  if (window.opener) { window.opener.focus(); window.close(); }
+  else { window.location.href = '/'; }
+}
+</script>
 </body>
 </html>"""
 
