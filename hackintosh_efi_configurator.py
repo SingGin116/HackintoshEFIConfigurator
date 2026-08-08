@@ -791,11 +791,13 @@ def _mac_save_image(url, sess, outdir: Path, filename: str = "",
         try:
             hdrs = _make_headers(offset=size)
             response = _mac_run_query(url, hdrs, raw=True, timeout=300)
-            # 检查是否支持续传
+            # 检查是否支持续传：只有 206 才是从 Range 偏移处返回的部分内容
             status = getattr(response, "status", 200)
-            if size > 0 and status not in (206, 200):
-                size = 0  # 服务器不支持 Range，重头下载
+            if size > 0 and status != 206:
+                size = 0  # 服务器未按 Range 返回，丢掉已下载的部分，重头写
                 dest.unlink(missing_ok=True)
+                if progress_cb:
+                    progress_cb(-1, f"{label}: 服务器不支持断点续传，重新下载...")
             mode = "ab" if size > 0 else "wb"
             with open(dest, mode) as fh:
                 while True:
@@ -826,6 +828,9 @@ def _mac_save_image(url, sess, outdir: Path, filename: str = "",
                     progress_cb(-1, f"{label}: 第 {attempt+1} 次出错，正在重试... ({e})")
             else:
                 raise
+
+    if total > 0 and size < total:
+        raise RuntimeError(f"{label} 下载不完整: {size/(1<<20):.1f}/{total/(1<<20):.1f} MB，已用尽 {MAX_RETRIES} 次重试")
 
     if progress_cb:
         progress_cb(100, f"{label} 下载完成 → {dest.name}")
