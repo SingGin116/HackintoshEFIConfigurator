@@ -434,6 +434,39 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
       <p id="macos-st" style="font-size:.76rem;color:#8a8;margin-top:4px;white-space:pre-wrap"></p>
     </div>
     <div id="macos-result" style="display:none;margin-top:10px;padding:10px;background:var(--ok-bg);border-radius:6px;font-size:.8rem;color:var(--ok-text)"></div>
+
+    <!-- 使用说明 -->
+    <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
+      <details>
+        <summary style="cursor:pointer;font-size:.88rem;font-weight:600;color:var(--blue-hl);user-select:none">
+          📖 下载完成后怎么用？
+        </summary>
+        <div style="margin-top:12px;padding:12px;background:var(--bg3);border-radius:8px;font-size:.8rem;line-height:1.7">
+          <p style="color:var(--text);margin-bottom:8px">
+            下载完成后，文件保存在 <code>macOS/版本名/com.apple.recovery.boot/</code> 下，
+            包含 <code>BaseSystem.dmg</code> 和 <code>BaseSystem.chunklist</code> 两个文件。
+          </p>
+          <p style="color:var(--text);margin-bottom:8px">
+            <strong>使用方法：</strong>将 <code>com.apple.recovery.boot</code> 文件夹整个复制到
+            FAT32 格式的 U 盘根目录（与 <code>EFI</code> 文件夹同级），然后通过 OpenCore 引导启动，
+            选择 "macOS Recovery" 进入恢复环境安装系统。
+          </p>
+          <p style="color:var(--text);margin-bottom:8px">
+            U 盘结构：
+          </p>
+          <pre style="background:var(--lb-bg);padding:10px;border-radius:6px;font-size:.74rem;color:var(--text3);overflow-x:auto;margin-bottom:8px">U盘根目录/
+├── EFI/              ← OpenCore 引导（本工具配置）
+│   ├── BOOT/
+│   └── OC/
+└── com.apple.recovery.boot/   ← 恢复镜像
+    ├── BaseSystem.dmg
+    └── BaseSystem.chunklist</pre>
+          <a href="/recovery-guide" target="_blank" style="color:var(--blue-hl);font-size:.82rem;text-decoration:none">
+            📗 查看完整使用说明 →
+          </a>
+        </div>
+      </details>
+    </div>
   </div>
 </div>
 
@@ -1148,7 +1181,8 @@ const MACOS_VERSIONS_LOCAL = [
   {name:"Monterey (12)",       note:""},
   {name:"Ventura (13)",        note:"⭐推荐"},
   {name:"Sonoma (14)",         note:""},
-  {name:"Sequoia (15)",        note:"最新"},
+  {name:"Sequoia (15)",        note:""},
+  {name:"Tahoe (26)",          note:"🆕最新"},
 ];
 let _macosSelected = "";
 
@@ -1217,7 +1251,8 @@ async function startMacos(){
       $("macos-dl-btn").disabled = false;
       $("macos-result").style.display = "block";
       $("macos-result").innerHTML =
-        `✅ <b>下载完成！</b><br>文件保存在：<code>${outdir}</code>`;
+        `✅ <b>下载完成！</b><br>文件保存在：<code>${outdir}</code><br>` +
+        `<a href="/recovery-guide" target="_blank" style="color:var(--ok-text);text-decoration:underline;font-size:.78rem">📗 镜像怎么用？点这里查看使用说明</a>`;
       toast("macOS 镜像下载完成！","success");
     } else if(d.status === "error"){
       es.removeEventListener("progress", handler);

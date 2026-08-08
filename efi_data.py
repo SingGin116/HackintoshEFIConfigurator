@@ -404,6 +404,7 @@ SMBIOS_MODELS = [
 ]
 
 MACOS_VERSIONS = {
+    "macOS Tahoe (26)":       {"version": "26",    "build": "25A"},
     "macOS Sequoia (15)":     {"version": "15",    "build": "24A335"},
     "macOS Sonoma (14)":      {"version": "14",    "build": "23A344"},
     "macOS Ventura (13)":     {"version": "13",    "build": "22A380"},

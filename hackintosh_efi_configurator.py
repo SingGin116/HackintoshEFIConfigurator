@@ -660,6 +660,7 @@ MACOS_PRODUCTS = [
     {"name": "Ventura (13)",                 "b": "Mac-4B682C642B45593E", "m": "00000000000000000",  "os_type": "latest"},
     {"name": "Sonoma (14)",                  "b": "Mac-827FAC58A8FDFA22", "m": "00000000000000000",  "os_type": "default"},
     {"name": "Sequoia (15)",                 "b": "Mac-7BA5B2D9E42DDD94", "m": "00000000000000000",  "os_type": "latest"},
+    {"name": "Tahoe (26)",                   "b": "Mac-CFF7D910A743CAAF", "m": "00000000000000000",  "os_type": "latest"},
 ]
 
 # ─── 常量 ───
@@ -921,6 +922,159 @@ def macrecovery_download(board_id: str, mlb: str, os_type: str,
 
 
 # ─────────────────────────────────────────────
+#  Recovery 镜像使用说明（独立页面）
+# ─────────────────────────────────────────────
+_RECOVERY_GUIDE_HTML = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>macOS Recovery 镜像使用说明 — Hackintosh EFI Configurator</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;
+       background:#1a1a2e;color:#e0e0e0;line-height:1.7;padding:20px;max-width:900px;margin:0 auto}
+  h1{text-align:center;color:#7ec8e3;margin-bottom:8px;font-size:1.5rem}
+  h2{color:#7ec8e3;margin-top:28px;margin-bottom:10px;font-size:1.15rem;border-bottom:1px solid #333;padding-bottom:6px}
+  h3{color:#a8d8ea;margin-top:18px;margin-bottom:8px;font-size:.98rem}
+  p{margin-bottom:10px;font-size:.88rem;color:#ccc}
+  code{background:#16213e;color:#e94560;padding:2px 6px;border-radius:3px;font-size:.82rem;font-family:"Fira Code","Cascadia Code",Consolas,monospace}
+  pre{background:#0f3460;border:1px solid #1a1a4e;border-radius:8px;padding:14px;overflow-x:auto;margin:10px 0}
+  pre code{background:none;color:#a8d8ea;padding:0;font-size:.8rem}
+  .tip{background:rgba(126,200,227,.08);border-left:3px solid #7ec8e3;border-radius:4px;padding:12px 16px;margin:12px 0}
+  .tip-title{color:#7ec8e3;font-weight:600;margin-bottom:4px}
+  .warn{background:rgba(233,69,80,.08);border-left:3px solid #e94560;border-radius:4px;padding:12px 16px;margin:12px 0}
+  .warn-title{color:#e94560;font-weight:600;margin-bottom:4px}
+  .step{display:flex;gap:12px;margin:14px 0;align-items:flex-start}
+  .step-num{background:#7ec8e3;color:#1a1a2e;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.82rem;flex-shrink:0;margin-top:2px}
+  .step-body{flex:1}
+  .tree{font-family:"Fira Code","Cascadia Code",Consolas,monospace;font-size:.78rem;color:#a8d8ea;line-height:1.8;white-space:pre}
+  .tree .dir{color:#7ec8e3;font-weight:600}
+  .tree .file{color:#ccc}
+  .tree .hl{color:#e94560;font-weight:600}
+  .back{text-align:center;margin-top:24px}
+  .back a{display:inline-block;background:#7ec8e3;color:#1a1a2e;text-decoration:none;padding:8px 20px;border-radius:6px;font-size:.85rem;font-weight:600;transition:opacity .2s}
+  .back a:hover{opacity:.85}
+</style>
+</head>
+<body>
+
+<h1>💿 macOS Recovery 镜像使用说明</h1>
+<p style="text-align:center;color:#888;font-size:.82rem">
+  本工具下载的 Recovery 镜像可用于通过 OpenCore 引导安装 macOS
+</p>
+
+<h2>📦 下载后的文件结构</h2>
+<p>下载完成后，文件保存在工具目录下的 <code>macOS/</code> 文件夹中，结构如下：</p>
+<pre class="tree"><span class="dir">HackintoshEFI/</span>
+└── <span class="dir">macOS/</span>
+    └── <span class="dir">macOS_Tahoe_(26)/</span>          <span style="color:#555">← 外层文件夹（区分版本）</span>
+        └── <span class="dir hl">com.apple.recovery.boot/</span>  <span style="color:#555">← 恢复镜像文件夹</span>
+            ├── <span class="file">BaseSystem.dmg</span>          <span style="color:#555">← Recovery 主镜像</span>
+            └── <span class="file">BaseSystem.chunklist</span>    <span style="color:#555">← 校验文件</span></pre>
+
+<div class="tip">
+  <div class="tip-title">💡 文件夹说明</div>
+  <p style="margin:0">外层文件夹（如 <code>macOS_Tahoe_(26)</code>）仅用于在本地区分不同版本的镜像。<strong>实际需要使用的是里面的 <code>com.apple.recovery.boot</code> 文件夹</strong>。</p>
+</div>
+
+<h2>🔧 如何使用 Recovery 镜像</h2>
+
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>准备一个 FAT32 分区的 U 盘</h3>
+    <p>你需要一个至少 <strong>4GB</strong> 的 U 盘，格式化为 <strong>FAT32</strong> 分区（在 Windows 上可用 <code>diskpart</code> 或磁盘管理工具格式化）。</p>
+    <p>这个 U 盘上将同时存放 <strong>EFI 文件夹</strong>（OpenCore 引导）和 <strong>com.apple.recovery.boot 文件夹</strong>（恢复镜像）。</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>将 EFI 和恢复镜像放入 U 盘</h3>
+    <p>U 盘根目录的结构应该如下：</p>
+    <pre class="tree"><span class="dir">U盘根目录 (FAT32):</span>
+├── <span class="dir">EFI/</span>
+│   ├── <span class="dir">BOOT/</span>
+│   │   └── <span class="file">BOOTX64.efi</span>
+│   └── <span class="dir">OC/</span>
+│       ├── <span class="file">OpenCore.efi</span>
+│       ├── <span class="dir">Drivers/</span>
+│       ├── <span class="dir">Kexts/</span>
+│       ├── <span class="dir">ACPI/</span>
+│       └── <span class="file">config.plist</span>
+└── <span class="dir hl">com.apple.recovery.boot/</span>
+    ├── <span class="file">BaseSystem.dmg</span>
+    └── <span class="file">BaseSystem.chunklist</span></pre>
+    <p>操作方式：</p>
+    <p>① 将本工具配置好的 <code>EFI</code> 文件夹整个复制到 U 盘根目录<br>
+    ② 将下载的 <code>com.apple.recovery.boot</code> 文件夹整个复制到 U 盘根目录（与 <code>EFI</code> 同级）</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">3</div>
+  <div class="step-body">
+    <h3>从 U 盘启动</h3>
+    <p>将 U 盘插入目标电脑，进入 BIOS 设置 U 盘为第一启动项（或按启动菜单快捷键选择 U 盘）。</p>
+    <p>OpenCore 引导菜单出现后，选择 <strong>"macOS Recovery"</strong> 或 <strong>"Recovery"</strong> 选项进入恢复环境。</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">4</div>
+  <div class="step-body">
+    <h3>在恢复环境中安装 macOS</h3>
+    <p>进入 macOS 恢复环境后：</p>
+    <p>① 选择 <strong>"磁盘工具"</strong>，将目标硬盘格式化为 <strong>APFS</strong>（macOS 10.15+）或 <strong>Mac OS 扩展（日志式）</strong>（macOS 10.14 及以下）<br>
+    ② 退出磁盘工具，选择 <strong>"安装 macOS [版本名]"</strong><br>
+    ③ 按提示完成安装</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">5</div>
+  <div class="step-body">
+    <h3>安装后迁移 EFI 到硬盘</h3>
+    <p>macOS 安装完成后，系统会从 U 盘的 OpenCore 引导启动。确认系统能正常进入后，将 U 盘上的 <code>EFI</code> 文件夹复制到硬盘的 EFI 分区（ESP），即可脱离 U 盘使用。</p>
+    <p>在 macOS 中可用以下命令挂载 ESP：</p>
+    <pre><code>sudo diskutil mount disk0s1   # disk0s1 通常是硬盘的 ESP</code></pre>
+  </div>
+</div>
+
+<h2>⚠️ 注意事项</h2>
+
+<div class="warn">
+  <div class="warn-title">FAT32 分区限制</div>
+  <p style="margin:0">FAT32 单文件最大 4GB。Recovery 的 <code>BaseSystem.dmg</code> 通常在 2-3GB 左右，不会超限。但如果你要放完整 macOS 安装镜像（InstallAssistant.pkg），请使用 exFAT 或分两个分区。</p>
+</div>
+
+<div class="warn">
+  <div class="warn-title">不要修改文件名</div>
+  <p style="margin:0"><code>com.apple.recovery.boot</code> 文件夹名和里面的 <code>BaseSystem.dmg</code>、<code>BaseSystem.chunklist</code> 文件名不要修改，OpenCore 依赖这些名称来识别恢复镜像。</p>
+</div>
+
+<div class="warn">
+  <div class="warn-title">config.plist 需开启 Recovery 支持</div>
+  <p style="margin:0">确保 <code>config.plist</code> 中 <code>Booter</code> → <code>Patch</code> 和 <code>Misc</code> → <code>Security</code> → <code>ScanPolicy</code> 没有屏蔽 Recovery。默认配置通常不需要额外调整。</p>
+</div>
+
+<h2>🔗 相关链接</h2>
+<p style="font-size:.82rem">
+  • <a href="https://dortania.github.io/OpenCore-Install-Guide/" target="_blank" style="color:#7ec8e3">OpenCore 安装指南（官方英文）</a><br>
+  • <a href="https://dortania.github.io/OpenCore-Post-Install/" target="_blank" style="color:#7ec8e3">OpenCore 安装后配置指南</a>
+</p>
+
+<div class="back">
+  <a href="/">← 返回主界面</a>
+</div>
+
+</body>
+</html>"""
+
+
+# ─────────────────────────────────────────────
 #  HTTP 处理器
 # ─────────────────────────────────────────────
 class EFIHandler(http.server.BaseHTTPRequestHandler):
@@ -944,7 +1098,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         params = urllib.parse.parse_qs(parsed.query)
         # 豁免鉴权的路径：主页、token 获取端点、图片静态资源
         # SSE (/events) 不在豁免列表，改用 URL _t 参数（EventSource 不支持自定义 Header）
-        EXEMPT = {"/", "/editor", "/api/token"}
+        EXEMPT = {"/", "/editor", "/recovery-guide", "/api/token"}
         if path in EXEMPT or path.startswith("/Image/"):
             pass   # 豁免
         elif path == "/events":
@@ -959,6 +1113,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         routes = {
             "/":                   self._page_index,
             "/editor":             self._page_editor,
+            "/recovery-guide":     self._page_recovery_guide,
             "/api/token":          self._api_token,
             "/api/kext/list":      self._api_kext_list,
             "/api/kext/installed": self._api_kext_installed,
@@ -1137,6 +1292,9 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
     def _page_editor(self):
         from efi_editor_page import EDITOR_PAGE
         self._html(EDITOR_PAGE)
+
+    def _page_recovery_guide(self):
+        self._html(_RECOVERY_GUIDE_HTML)
 
     def _api_token(self):
         """返回本次会话 Token（无需鉴权，但仅 127.0.0.1 可访问）。
@@ -1933,7 +2091,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             },
             {
                 "name": "SDCOM",
-                "desc": "一只狐狸，macOS版HEC测试者<br>Kext等文件下载改进建议提供者",
+                "desc": "一只狐狸，macOS版HEC测试者<br>Kext等文件下载机制改进建议提供者",
                 "avatar": "/Image/1.webp",
                 "bilibili": "https://space.bilibili.com/1658099032"
             },
