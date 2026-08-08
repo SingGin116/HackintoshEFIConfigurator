@@ -461,7 +461,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 └── com.apple.recovery.boot/   ← 恢复镜像
     ├── BaseSystem.dmg
     └── BaseSystem.chunklist</pre>
-          <a href="/recovery-guide" target="_blank" style="color:var(--blue-hl);font-size:.82rem;text-decoration:none">
+          <a href="javascript:void(0)" onclick="window.open('/recovery-guide','_blank');return false" style="color:var(--blue-hl);font-size:.82rem;text-decoration:none;cursor:pointer">
             📗 查看完整使用说明 →
           </a>
         </div>
@@ -1179,10 +1179,10 @@ const MACOS_VERSIONS_LOCAL = [
   {name:"Catalina (10.15)",    note:""},
   {name:"Big Sur (11)",        note:""},
   {name:"Monterey (12)",       note:""},
-  {name:"Ventura (13)",        note:"⭐推荐"},
-  {name:"Sonoma (14)",         note:""},
+  {name:"Ventura (13)",        note:""},
+  {name:"Sonoma (14)",         note:"⭐推荐"},
   {name:"Sequoia (15)",        note:""},
-  {name:"Tahoe (26)",          note:"🆕最新"},
+  {name:"Tahoe (26)",          note:"最新"},
 ];
 let _macosSelected = "";
 
@@ -1252,7 +1252,7 @@ async function startMacos(){
       $("macos-result").style.display = "block";
       $("macos-result").innerHTML =
         `✅ <b>下载完成！</b><br>文件保存在：<code>${outdir}</code><br>` +
-        `<a href="/recovery-guide" target="_blank" style="color:var(--ok-text);text-decoration:underline;font-size:.78rem">📗 镜像怎么用？点这里查看使用说明</a>`;
+        `<a href="javascript:void(0)" onclick="window.open('/recovery-guide','_blank');return false" style="color:var(--ok-text);text-decoration:underline;font-size:.78rem;cursor:pointer">📗 镜像怎么用？点这里查看使用说明</a>`;
       toast("macOS 镜像下载完成！","success");
     } else if(d.status === "error"){
       es.removeEventListener("progress", handler);
