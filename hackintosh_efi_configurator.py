@@ -1151,6 +1151,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/backup/download": lambda: self._api_backup_download(params),
             "/api/efi/projects":   self._api_efi_projects,
             "/api/hardware/detect": self._api_hardware_detect,
+            "/api/health/check":   self._api_health_check,
         }
         h = routes.get(path)
         if h:
@@ -2079,6 +2080,115 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         info["efi_count"]      = len([d for d in EFI_DIR.iterdir() if d.is_dir()]) if EFI_DIR.exists() else 0
         info["acpi_count"]     = len(list(ACPI_DIR.glob("*.aml")))
         self._json(200, info)
+
+    def _api_health_check(self):
+        """综合健康检查：config.plist 校验 + 文件系统状态，返回仪表盘数据。"""
+        issues = []
+        config_found = False
+        config_data  = None
+
+        # ── 1. 查找并读取 config.plist ──
+        configs = list(EFI_DIR.rglob("config.plist"))
+        if configs:
+            config_found = True
+            try:
+                config_data = plist_to_json_safe(read_plist(configs[0]))
+            except Exception as e:
+                issues.append({"level": "error", "msg": f"config.plist 读取失败: {e}", "tab": "config"})
+        else:
+            # 检查是否已创建 EFI 结构
+            if EFI_DIR.exists() and any(EFI_DIR.iterdir()):
+                issues.append({"level": "error", "msg": "EFI 目录已有内容但缺少 config.plist", "tab": "config"})
+            else:
+                issues.append({"level": "warn", "msg": "尚未创建 EFI 目录结构", "tab": "efi"})
+
+        # ── 2. config.plist 内容校验 ──
+        if config_data and isinstance(config_data, dict):
+            kexts_cfg  = config_data.get("Kernel", {}).get("Add", [])
+            kext_names = [k.get("BundlePath", "") for k in kexts_cfg if isinstance(k, dict)]
+
+            # 必装 Kext
+            essential = ["Lilu.kext", "VirtualSMC.kext", "WhateverGreen.kext"]
+            for ess in essential:
+                if ess not in kext_names:
+                    issues.append({"level": "error", "msg": f"缺少必装 Kext: {ess}", "tab": "kext"})
+
+            # ACPI
+            acpi_add = config_data.get("ACPI", {}).get("Add", [])
+            if not acpi_add:
+                issues.append({"level": "warn", "msg": "ACPI → Add 为空，至少应包含 SSDT-EC / SSDT-PLUG", "tab": "acpi"})
+
+            # SMBIOS
+            smbios = config_data.get("PlatformInfo", {}).get("Generic", {})
+            if not smbios.get("MLB") or not smbios.get("SystemSerialNumber"):
+                issues.append({"level": "warn", "msg": "SMBIOS 信息不完整（缺少 MLB 或序列号）", "tab": "smbios"})
+
+            # UEFI Drivers
+            drivers = config_data.get("UEFI", {}).get("Drivers", [])
+            if not drivers:
+                issues.append({"level": "error", "msg": "UEFI → Drivers 为空，OpenCore 无法启动", "tab": "drv"})
+
+            # boot-args 提示
+            boot_args = config_data.get("NVRAM", {}).get("Add", {}).get("7C436110-AB2A-4BBB-A880-FE41995C9F82", {}).get("boot-args", "")
+            if isinstance(boot_args, str) and "-v" not in boot_args:
+                issues.append({"level": "info", "msg": "boot-args 中未包含 -v（详细模式），排错时建议添加", "tab": "ba"})
+
+        # ── 3. 文件系统检查 ──
+        # OpenCore 安装状态
+        oc_efi = EFI_DIR / "OC" / "OpenCore.efi"
+        oc_boot = EFI_DIR / "BOOT" / "BOOTx64.efi"
+        oc_extracted = OC_DIR / "extracted"
+        oc_installed = oc_efi.exists() or oc_boot.exists()
+
+        if not oc_installed:
+            if oc_extracted.exists():
+                issues.append({"level": "warn", "msg": "OpenCore 已下载但尚未安装到 EFI 目录", "tab": "oc"})
+            else:
+                issues.append({"level": "error", "msg": "OpenCore 未下载，无法启动黑苹果", "tab": "oc"})
+
+        # Kext 文件实际存在性
+        disk_kexts = set(list_kexts_in_dir(KEXT_DIR)) if KEXT_DIR.exists() else set()
+        if config_data and isinstance(config_data, dict):
+            for kn in kext_names:
+                if kn and kn not in disk_kexts:
+                    issues.append({"level": "warn", "msg": f"config.plist 引用了 {kn}，但 Kexts 目录中未找到", "tab": "kext"})
+
+        # ACPI 文件实际存在性
+        disk_acpi = set(f.name for f in ACPI_DIR.glob("*.aml")) if ACPI_DIR.exists() else set()
+        if config_data and isinstance(config_data, dict):
+            for a in acpi_add:
+                if isinstance(a, dict):
+                    af = a.get("Path", "")
+                    if af and Path(af).name not in disk_acpi:
+                        issues.append({"level": "warn", "msg": f"config.plist 引用了 {Path(af).name}，但 ACPI 目录中未找到", "tab": "acpi"})
+
+        # ── 4. 汇总 ──
+        errors   = [i for i in issues if i["level"] == "error"]
+        warnings = [i for i in issues if i["level"] == "warn"]
+        infos    = [i for i in issues if i["level"] == "info"]
+
+        if errors:
+            status = "error"
+        elif warnings:
+            status = "warning"
+        elif issues:
+            status = "info"
+        else:
+            status = "healthy"
+
+        self._json(200, {
+            "status":        status,
+            "config_found":  config_found,
+            "oc_installed":  oc_installed,
+            "kext_count":    len(disk_kexts),
+            "acpi_count":    len(disk_acpi),
+            "summary": {
+                "errors":   len(errors),
+                "warnings": len(warnings),
+                "info":     len(infos),
+            },
+            "issues": issues,
+        })
 
     def _api_tasks(self):
         with task_lock:

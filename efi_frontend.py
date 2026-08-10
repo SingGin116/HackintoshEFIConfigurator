@@ -29,6 +29,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
   --mvc-bg:#1e2235;--mvc-border-sel:#5af;--mvc-border-idle:#333;
   /* 成功提示框 */
   --ok-bg:#1a2a1a;--ok-text:#6f6;
+  /* 健康检查横幅 */
+  --hc-err-bg:#2a0e0e;--hc-warn-bg:#2a2208;--hc-info-bg:#0a1a2a;
 }
 [data-theme="light"]{
   --bg:#f0f2f5;--bg2:#ffffff;--bg3:#f7f8fa;--bg4:#e8eaf0;--bg5:#e0e2e8;
@@ -50,6 +52,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
   --mvc-bg:#eef0f8;--mvc-border-sel:#1a6abf;--mvc-border-idle:#c8cce0;
   /* 成功提示框 — 浅色 */
   --ok-bg:#e6f4ea;--ok-text:#1e6b3a;
+  /* 健康检查横幅 — 浅色 */
+  --hc-err-bg:#fce8e8;--hc-warn-bg:#fff4e0;--hc-info-bg:#e8f0fc;
 }
 body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;transition:background .2s,color .2s}
 header{background:var(--head-bg);padding:13px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
@@ -188,6 +192,11 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
       <div><label>SSDT 文件</label><input id="si-acpi" readonly></div>
     </div>
     <button class="btn bs sm" onclick="loadSI()">🔄 刷新</button>
+  </div>
+  <div class="card" id="health-card"><h2>🩺 配置健康检查 <button class="btn bs sm" onclick="loadHealth()" style="margin-left:auto">🔄 重新检查</button></h2>
+    <div id="health-body" style="min-height:40px">
+      <p style="color:var(--text4);font-size:.82rem">正在检查...</p>
+    </div>
   </div>
   <div class="card"><h2>🚦 下载任务 <button class="btn bs sm" onclick="clearTasks()" style="margin-left:auto">🗑️ 全部清除</button></h2>
     <div id="tw"><p style="color:#446;font-size:.82rem">暂无任务</p></div>
@@ -647,7 +656,7 @@ function nav(name,el){
     kext:()=>loadKexts(),
     efi:()=>loadEFITree(),
     log:()=>loadLog(),
-    dashboard:()=>{loadSI();loadTasks();},
+    dashboard:()=>{loadSI();loadTasks();loadHealth();},
     smbios:()=>loadSMBIOS(),
     macos:()=>loadMacosVers(),
     acpi:()=>{loadACPI();loadACPIInst();},
@@ -754,6 +763,77 @@ async function clearTasks(){
   const r=await api("POST","/api/tasks/clear");
   if(r.removed!==undefined)toast(r.message||"清除完成","success");
   await loadTasks();
+}
+
+// ── 健康检查 ───────────────────────────────────
+const HEALTH_TAB_LABELS={
+  config:"config.plist 编辑",efi:"EFI 目录",kext:"Kext",
+  acpi:"SSDT",smbios:"SMBIOS",drv:"UEFI Drivers",ba:"Boot Args",oc:"OpenCore"
+};
+async function loadHealth(){
+  const el=$("health-body");
+  if(!el)return;
+  el.innerHTML='<p style="color:var(--text4);font-size:.82rem">正在检查...</p>';
+  try{
+    const r=await api("GET","/api/health/check");
+    renderHealth(r);
+  }catch(e){
+    el.innerHTML='<p style="color:var(--lb-err);font-size:.82rem">检查失败: '+escapeHtml(e.message||e)+'</p>';
+  }
+}
+function renderHealth(r){
+  const el=$("health-body");
+  const s=r.summary||{errors:0,warnings:0,info:0};
+  const total=(s.errors||0)+(s.warnings||0)+(s.info||0);
+
+  // 总体状态横幅
+  let bannerColor,bannerBg,bannerIcon,bannerText;
+  if(r.status==="healthy"){
+    bannerColor="var(--ok-text)";bannerBg="var(--ok-bg)";bannerIcon="✅";bannerText="一切正常！EFI 配置已就绪";
+  }else if(r.status==="error"){
+    bannerColor="var(--lb-err)";bannerBg="var(--hc-err-bg)";bannerIcon="❌";bannerText=`发现 ${s.errors} 个错误，需要修复后才能启动`;
+  }else if(r.status==="warning"){
+    bannerColor="var(--lb-warn)";bannerBg="var(--hc-warn-bg)";bannerIcon="⚠️";bannerText=`发现 ${s.warnings} 个警告，建议处理`;
+  }else{
+    bannerColor="var(--blue-hl)";bannerBg="var(--hc-info-bg)";bannerIcon="ℹ️";bannerText=`有 ${s.info} 条建议`;
+  }
+
+  let html=`<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:${bannerBg};border-radius:8px;margin-bottom:12px">
+    <span style="font-size:1.6rem">${bannerIcon}</span>
+    <div>
+      <div style="font-size:.92rem;font-weight:600;color:${bannerColor}">${bannerText}</div>
+      <div style="font-size:.74rem;color:var(--text4);margin-top:2px">`;
+  if(r.config_found){
+    html+=`config.plist 已加载 · Kext ${r.kext_count||0} 个 · SSDT ${r.acpi_count||0} 个 · OpenCore ${r.oc_installed?"已安装":"未安装"}`;
+  }else{
+    html+=`config.plist 未找到`;
+  }
+  html+=`</div></div></div>`;
+
+  // 问题列表
+  if(total>0){
+    html+=`<div style="display:grid;gap:6px">`;
+    for(const i of (r.issues||[])){
+      const icon=i.level==="error"?"🔴":i.level==="warn"?"🟡":"🔵";
+      const tabLabel=HEALTH_TAB_LABELS[i.tab]||"";
+      const actionBtn=tabLabel?`<button class="btn bs sm" style="padding:2px 8px;font-size:.72rem;white-space:nowrap" onclick="nav('${i.tab}',q('[data-tab=${i.tab}]'))">去修复 →</button>`:"";
+      html+=`<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg3);border-radius:6px;border-left:3px solid ${i.level==="error"?"var(--lb-err)":i.level==="warn"?"var(--lb-warn)":"var(--blue-hl)"}">
+        <span style="font-size:.9rem">${icon}</span>
+        <span style="flex:1;font-size:.8rem;line-height:1.4">${escapeHtml(i.msg)}</span>
+        ${actionBtn}
+      </div>`;
+    }
+    html+=`</div>`;
+  }
+
+  // 底部统计
+  if(total>0){
+    html+=`<div style="margin-top:10px;font-size:.74rem;color:var(--text4);text-align:right">
+      🔴 ${s.errors||0} 错误 · 🟡 ${s.warnings||0} 警告 · 🔵 ${s.info||0} 建议
+    </div>`;
+  }
+
+  el.innerHTML=html;
 }
 
 // ── 平台向导 ─────────────────────────────────
