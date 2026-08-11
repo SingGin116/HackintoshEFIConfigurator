@@ -156,12 +156,14 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
   <div class="ng">概览</div>
   <div class="ni active" data-tab="dashboard" onclick="nav('dashboard',this)"><span class="ic">📊</span>概览</div>
   <div class="ni" data-tab="wizard" onclick="nav('wizard',this)"><span class="ic">🧙</span>平台向导</div>
+  <div class="ni" data-tab="quickstart" onclick="nav('quickstart',this)"><span class="ic">⚡</span>快速启动</div>
   <div class="ng">EFI 构建</div>
   <div class="ni" data-tab="efi"  onclick="nav('efi',this)"> <span class="ic">📁</span>EFI 结构</div>
   <div class="ni" data-tab="oc"   onclick="nav('oc',this)">  <span class="ic">🔧</span>OpenCore .efi</div>
   <div class="ni" data-tab="kext" onclick="nav('kext',this)"><span class="ic">📦</span>Kext</div>
   <div class="ni" data-tab="acpi" onclick="nav('acpi',this)"><span class="ic">📋</span>ACPI / SSDT</div>
   <div class="ni" data-tab="drv"  onclick="nav('drv',this)"> <span class="ic">🔌</span>Drivers</div>
+  <div class="ni" data-tab="gpu"  onclick="nav('gpu',this)"> <span class="ic">🎮</span>GPU 配置</div>
   <div class="ni" data-tab="smbios" onclick="nav('smbios',this)"><span class="ic">🖥️</span>SMBIOS</div>
   <div class="ni" data-tab="ba"     onclick="nav('ba',this)">    <span class="ic">🚀</span>Boot Args</div>
   <div class="ng">其他</div>
@@ -311,7 +313,9 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <div id="tab-kext" class="tc">
   <div class="card"><h2>📦 Kext 目录 <span style="flex:1"></span>
     <input id="kq" placeholder="搜索…" oninput="filterKexts()" style="width:160px;margin-right:5px">
+    <button class="btn bw sm" onclick="checkKextUpdates()">🔍 检查更新</button>
     <button class="btn bs sm" onclick="loadKexts()">🔄</button></h2>
+    <div id="kext-update-result" style="display:none;margin-bottom:10px"></div>
     <div id="kext-grid" class="g2">加载中…</div>
   </div>
   <!-- 本地导入 -->
@@ -361,11 +365,13 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!-- Drivers -->
 <div id="tab-drv" class="tc">
   <div class="card"><h2>🔌 UEFI.Drivers 配置</h2>
-    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">勾选要在 config.plist 中注册的 Driver（需已复制到 EFI/OC/Drivers/）</p>
+    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">勾选要注册的 Driver，可拖拽排序（OpenRuntime.efi 应排在前面）</p>
     <button class="btn bs sm" onclick="loadDrvCfg()" style="margin-bottom:11px">🔄 加载当前配置</button>
     <div id="drv-info" class="ai" style="display:none"></div>
     <div id="drv-list" style="display:none">
-      <div class="fg"><label>EFI/OC/Drivers/ 中的文件</label>
+      <div class="fg"><label>已选 Drivers（拖拽调整顺序）</label>
+        <div id="drv-sortable" style="margin-top:5px;display:grid;gap:4px"></div></div>
+      <div class="fg" style="margin-top:8px"><label>EFI/OC/Drivers/ 中的所有文件</label>
         <div id="drv-chk" class="g3" style="margin-top:5px"></div></div>
       <button class="btn bp" onclick="applyDrv()">💾 写入 UEFI.Drivers</button>
     </div>
@@ -390,6 +396,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     <div id="cfg-save" style="margin-top:11px;display:none">
       <button class="btn bp" onclick="saveCfg()">💾 保存 config.plist</button>
       <button class="btn bw" onclick="validateCfg()" style="margin-left:6px">🔍 校验配置</button>
+      <button class="btn bi" onclick="sanitizeCfg()" style="margin-left:6px">📋 生成脱敏副本</button>
     </div>
   </div>
 </div>
@@ -585,10 +592,13 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
       <select id="bak-proj-sel"><option>选择项目…</option></select>
       <button onclick="createBackup()">📦 创建备份</button>
+      <button onclick="showDiffDialog()">📊 对比备份</button>
     </div>
     <div id="bak-list" style="display:grid;gap:8px">
       <p style="color:var(--text4);font-size:.82rem">加载中…</p>
     </div>
+    <div id="diff-dialog" style="display:none;margin-top:14px"></div>
+    <div id="diff-result" style="display:none;margin-top:14px"></div>
   </div>
 </div>
 
@@ -601,6 +611,96 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">自动检测当前硬件并推荐匹配的 EFI 配置。</p>
     <button onclick="detectHardware()" style="margin-bottom:12px">🔍 开始检测</button>
     <div id="hw-result"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!--  GPU DeviceProperties 生成器  -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="tab-gpu" class="tc">
+  <div class="card"><h2>🎮 GPU DeviceProperties 生成器</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">选择 CPU 代际/显卡型号，自动生成 Intel 核显或 AMD 独显的 DeviceProperties 配置，一键写入 config.plist。</p>
+    <div class="fr">
+      <div><label>显卡类型</label>
+        <select id="gpu-type" onchange="gpuTypeChange()">
+          <option value="intel_igpu">Intel 核显</option>
+          <option value="discrete">AMD 独显</option>
+        </select>
+      </div>
+      <div><label>型号 / 平台</label>
+        <select id="gpu-model"></select>
+      </div>
+    </div>
+    <label class="ci" style="margin:8px 0" id="gpu-headless-wrap">
+      <input type="checkbox" id="gpu-headless"> 有独显（使用 headless 模式驱动核显）
+    </label>
+    <div class="fg"><label>config.plist 路径（留空=仅预览不写入）</label>
+      <input id="gpu-cfg-path" placeholder="自动检测或手动填写"></div>
+    <button class="btn bp" onclick="gpuGenerate(false)">👁️ 预览 Properties</button>
+    <button class="btn bi" onclick="gpuGenerate(true)" style="margin-left:6px">✅ 写入 config.plist</button>
+    <div id="gpu-preview" style="margin-top:12px;display:none"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!--  快速启动向导  -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="tab-quickstart" class="tc">
+  <div class="card"><h2>⚡ 快速启动向导</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:14px">从零开始，5 步完成 EFI 配置：检测硬件 → 选平台 → 下载 OC + Kext + SSDT → 生成配置 → 完成</p>
+    <div id="qs-steps" style="display:grid;gap:12px">
+      <!-- Step 1: 硬件检测 -->
+      <div class="card" id="qs-step-1" style="border-left:3px solid var(--blue-hl)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:1.2rem">①</span>
+          <h3 style="margin:0">检测硬件</h3>
+          <span id="qs-hw-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
+        </div>
+        <button class="btn bp sm" onclick="qsDetectHardware()">🔍 自动检测硬件</button>
+        <div id="qs-hw-result" style="margin-top:8px"></div>
+      </div>
+      <!-- Step 2: 选平台 -->
+      <div class="card" id="qs-step-2" style="border-left:3px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:1.2rem">②</span>
+          <h3 style="margin:0">选择平台</h3>
+          <span id="qs-plat-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
+        </div>
+        <select id="qs-platform" onchange="qsPlatformSelected()"></select>
+        <div id="qs-plat-preview" style="margin-top:8px"></div>
+      </div>
+      <!-- Step 3: 创建 EFI + 下载 OC -->
+      <div class="card" id="qs-step-3" style="border-left:3px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:1.2rem">③</span>
+          <h3 style="margin:0">创建 EFI + 下载 OpenCore</h3>
+          <span id="qs-oc-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
+        </div>
+        <div class="fg"><label>EFI 项目名</label><input id="qs-efi-name" value="MyHackintosh"></div>
+        <button class="btn bp sm" onclick="qsCreateAndDownloadOC()">🏗️ 创建 EFI + 下载 OC</button>
+        <div id="qs-oc-result" style="margin-top:8px"></div>
+      </div>
+      <!-- Step 4: 下载 Kext + SSDT -->
+      <div class="card" id="qs-step-4" style="border-left:3px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:1.2rem">④</span>
+          <h3 style="margin:0">下载推荐 Kext + SSDT</h3>
+          <span id="qs-dl-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
+        </div>
+        <button class="btn bp sm" onclick="qsDownloadAll()">⬇️ 一键下载所有推荐</button>
+        <div id="qs-dl-result" style="margin-top:8px"></div>
+      </div>
+      <!-- Step 5: 应用配置 -->
+      <div class="card" id="qs-step-5" style="border-left:3px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:1.2rem">⑤</span>
+          <h3 style="margin:0">应用配置到 config.plist</h3>
+          <span id="qs-apply-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
+        </div>
+        <button class="btn bp sm" onclick="qsApplyConfig()">✅ 应用 Quirks + SMBIOS + Drivers</button>
+        <div id="qs-apply-result" style="margin-top:8px"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -669,6 +769,8 @@ function nav(name,el){
     projects:()=>loadProjects(),
     backup:()=>loadBackups(),
     hardware:()=>{},
+    gpu:()=>loadGpuCatalog(),
+    quickstart:()=>qsInit(),
   }[name]||(() => {}))();
 }
 
@@ -1086,16 +1188,20 @@ async function loadDrvCfg(){
   info.textContent=`config.plist: ${r.config_path}   |   Drivers 目录: ${r.driver_dir}`;
   // 合并目录文件和目录表
   const allFiles=[...new Set([...r.files,...Object.keys(r.catalog||{})])].sort();
+  // 已注册的按顺序作为初始 _drvOrder
+  _drvOrder=[...(r.registered||[])];
   $("drv-chk").innerHTML=allFiles.map(f=>`
     <label class="ci">
-      <input type="checkbox" value="${escapeHtml(f)}" ${r.registered.includes(f)?"checked":""}> ${escapeHtml(f)}
+      <input type="checkbox" value="${escapeHtml(f)}" ${r.registered.includes(f)?"checked":""} onchange="_syncDrvCheckboxes()"> ${escapeHtml(f)}
     </label>`).join("");
+  renderDrvSortable();
   $("drv-list").style.display="block";
   toast("Drivers 配置已加载");
 }
 async function applyDrv(){
   if(!_drvCfgPath){toast("请先加载配置","warn");return;}
-  const drivers=[...$("drv-chk").querySelectorAll("input:checked")].map(e=>({Path:e.value,Enabled:true}));
+  const drivers=_drvOrder.map(f=>({Path:f,Enabled:true}));
+  if(!drivers.length){toast("请至少选择一个 Driver","warn");return;}
   const r=await api("POST","/api/drivers/apply",{config_path:_drvCfgPath,drivers});
   toast(r.message||r.error,r.error?"error":"success");
 }
@@ -1656,6 +1762,338 @@ async function detectHardware(){
   }
   html += '</div>';
   el.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════
+//  Kext 更新检查
+// ═══════════════════════════════════════════════════
+async function checkKextUpdates(){
+  const el=$("kext-update-result");
+  el.style.display="block";
+  el.innerHTML='<p style="color:var(--text3);font-size:.82rem">🔍 正在检查更新…</p>';
+  const r=await api("GET","/api/kext/check-updates");
+  if(r.error){el.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  if(!r.updates||!r.updates.length){
+    el.innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message||"所有 Kext 均为最新版本"}（已检查 ${r.checked} 个）</p>`;
+    return;
+  }
+  el.innerHTML=`<div style="padding:10px;background:var(--bg3);border-radius:8px">
+    <div style="font-size:.84rem;font-weight:600;margin-bottom:8px">📦 发现 ${r.updates.length} 个可更新的 Kext</div>
+    <div style="display:grid;gap:6px">${r.updates.map(u=>`
+      <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg2);border-radius:6px">
+        <span style="flex:1;font-size:.8rem"><b>${escapeHtml(u.name)}</b> &nbsp; <span style="color:var(--text4)">${escapeHtml(u.installed)}</span> → <span style="color:var(--ok-text)">${escapeHtml(u.latest)}</span></span>
+        <button class="btn bp sm" onclick="dlKext('${escapeHtml(u.name).replace(/'/g,"\\'")}')">⬇️ 更新</button>
+      </div>`).join("")}</div>
+    <button class="btn bp sm" style="margin-top:8px" onclick="updateAllKexts()">⬇️ 一键更新全部</button>
+  </div>`;
+}
+async function updateAllKexts(){
+  const el=$("kext-update-result");
+  const r=await api("GET","/api/kext/check-updates");
+  if(!r.updates||!r.updates.length)return;
+  for(const u of r.updates){
+    await api("POST","/api/kext/download",{name:u.name}).catch(()=>{});
+  }
+  nav("dashboard",q("[data-tab=dashboard]"));
+  toast(`已启动 ${r.updates.length} 个 Kext 更新任务`,"success");
+  el.style.display="none";
+}
+
+// ═══════════════════════════════════════════════════
+//  Drivers 拖拽排序
+// ═══════════════════════════════════════════════════
+let _drvOrder=[]; // 已选 drivers 的有序列表
+let _draggedDrvIdx=null;
+function renderDrvSortable(){
+  const c=$("drv-sortable");
+  c.innerHTML=_drvOrder.map((f,i)=>`
+    <div class="drv-item" draggable="true" data-idx="${i}"
+         ondragstart="_draggedDrvIdx=${i}"
+         ondragover="event.preventDefault();this.style.borderTop='2px solid var(--blue-hl)'"
+         ondragleave="this.style.borderTop=''"
+         ondrop="_drvReorder(${i});return false"
+         style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg2);border-radius:6px;cursor:move;user-select:none;border-top:2px solid transparent">
+      <span style="color:var(--text4);font-size:.9rem">⠿</span>
+      <span style="flex:1;font-size:.82rem">${escapeHtml(f)}</span>
+      <button class="btn bd sm" onclick="_drvRemove(${i})" style="padding:1px 6px;font-size:.7rem">×</button>
+    </div>`).join("");
+}
+function _drvReorder(toIdx){
+  if(_draggedDrvIdx===null||_draggedDrvIdx===toIdx)return;
+  const item=_drvOrder.splice(_draggedDrvIdx,1)[0];
+  _drvOrder.splice(toIdx,0,item);
+  _draggedDrvIdx=null;
+  renderDrvSortable();
+}
+function _drvRemove(idx){
+  const fname=_drvOrder[idx];
+  _drvOrder.splice(idx,1);
+  renderDrvSortable();
+  // 取消对应的 checkbox
+  if(fname){
+    const cb=[...$("drv-chk").querySelectorAll("input")].find(e=>e.value===fname);
+    if(cb)cb.checked=false;
+  }
+}
+function _syncDrvCheckboxes(){
+  // 从 checkbox 列表同步到 _drvOrder
+  const checked=[...$("drv-chk").querySelectorAll("input:checked")].map(e=>e.value);
+  const unchecked=[...$("drv-chk").querySelectorAll("input:not(:checked)")].map(e=>e.value);
+  // 保留已有顺序，追加新增的
+  _drvOrder=_drvOrder.filter(f=>checked.includes(f));
+  for(const f of checked){
+    if(!_drvOrder.includes(f))_drvOrder.push(f);
+  }
+  renderDrvSortable();
+}
+
+// ═══════════════════════════════════════════════════
+//  config.plist 脱敏
+// ═══════════════════════════════════════════════════
+async function sanitizeCfg(){
+  const path=cfgPath||$("cfg-p").value;
+  if(!path){toast("请先加载 config.plist","warn");return;}
+  const r=await api("POST","/api/config/sanitize",{path});
+  if(r.error){toast(r.error,"error");return;}
+  // 生成下载
+  const blob=new Blob([JSON.stringify(r.data,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="config_sanitized.plist.json";
+  a.click();
+  toast("脱敏副本已下载（序列号/MLB/UUID/ROM 已替换）","success");
+}
+
+// ═══════════════════════════════════════════════════
+//  配置 Diff 对比
+// ═══════════════════════════════════════════════════
+let _diffBackups=[];
+async function showDiffDialog(){
+  const r=await api("GET","/api/backup/list");
+  if(!r.backups||r.backups.length<2){
+    toast("至少需要 2 个备份才能对比","warn");return;
+  }
+  _diffBackups=r.backups;
+  const dlg=$("diff-dialog");
+  dlg.style.display="block";
+  dlg.innerHTML=`<div class="card" style="border:1px solid var(--border)">
+    <h3 style="margin:0 0 10px">📊 选择两个备份进行对比</h3>
+    <div class="fr">
+      <div><label>备份 A</label>
+        <select id="diff-a">${r.backups.map(b=>`<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)} (${b.created})</option>`).join("")}</select></div>
+      <div><label>备份 B</label>
+        <select id="diff-b">${r.backups.map(b=>`<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)} (${b.created})</option>`).join("")}</select></div>
+    </div>
+    <button class="btn bp sm" onclick="runDiff()">🔍 开始对比</button>
+    <button class="btn bs sm" onclick="$('diff-dialog').style.display='none'" style="margin-left:6px">取消</button>
+  </div>`;
+}
+async function runDiff(){
+  const a=$("diff-a").value,b=$("diff-b").value;
+  if(a===b){toast("请选择不同的备份","warn");return;}
+  const res=$("diff-result");
+  res.style.display="block";
+  res.innerHTML='<p style="color:var(--text3)">正在对比…</p>';
+  const r=await api("GET",`/api/config/diff?backup1=${encodeURIComponent(a)}&backup2=${encodeURIComponent(b)}`);
+  if(r.error){res.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  const s=r.summary||{added:0,removed:0,changed:0};
+  if(!r.diffs||!r.diffs.length){
+    res.innerHTML='<p style="color:var(--ok-text)">✅ 两个备份完全一致，无差异</p>';return;
+  }
+  let html=`<div class="card" style="border:1px solid var(--border)">
+    <h3 style="margin:0 0 8px">📊 对比结果</h3>
+    <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">
+      <span style="color:var(--ok-text)">🟢 新增 ${s.added}</span> ·
+      <span style="color:var(--danger)">🔴 删除 ${s.removed}</span> ·
+      <span style="color:var(--lb-warn)">🟡 修改 ${s.changed}</span>
+    </div>
+    <div style="max-height:400px;overflow:auto;display:grid;gap:3px">`;
+  for(const d of r.diffs){
+    const icon=d.action==="added"?"🟢":d.action==="removed"?"🔴":"🟡";
+    const oldVal=d.old!==null?(typeof d.old==="object"?JSON.stringify(d.old):String(d.old)):"（无）";
+    const newVal=d.new!==null?(typeof d.new==="object"?JSON.stringify(d.new):String(d.new)):"（无）";
+    html+=`<div style="display:flex;gap:8px;padding:4px 8px;background:var(--bg2);border-radius:4px;font-size:.76rem;font-family:monospace">
+      <span>${icon}</span>
+      <span style="flex:1;color:var(--blue-hl)">${escapeHtml(d.path)}</span>
+      ${d.action!=="added"?`<span style="color:var(--danger);text-decoration:line-through;max-width:200px;overflow:hidden;text-overflow:ellipsis">${escapeHtml(oldVal)}</span>`:""}
+      ${d.action==="changed"?'<span style="color:var(--text4)">→</span>':""}
+      ${d.action!=="removed"?`<span style="color:var(--ok-text);max-width:200px;overflow:hidden;text-overflow:ellipsis">${escapeHtml(newVal)}</span>`:""}
+    </div>`;
+  }
+  html+="</div></div>";
+  res.innerHTML=html;
+}
+
+// ═══════════════════════════════════════════════════
+//  GPU DeviceProperties 生成器
+// ═══════════════════════════════════════════════════
+let _gpuCatalog={};
+async function loadGpuCatalog(){
+  _gpuCatalog=await api("GET","/api/gpu/catalog");
+  gpuTypeChange();
+  if(cfgPath)$("gpu-cfg-path").value=cfgPath;
+}
+function gpuTypeChange(){
+  const type=$("gpu-type").value;
+  const sel=$("gpu-model");
+  const data=type==="intel_igpu"?_gpuCatalog.intel_igpu:_gpuCatalog.discrete;
+  if(!data)return;
+  sel.innerHTML=Object.entries(data).map(([k,v])=>`<option value="${k}">${escapeHtml(v.label)}</option>`).join("");
+  // headless checkbox 只对 Intel 核显有意义
+  $("gpu-headless-wrap").style.display=type==="intel_igpu"?"":"none";
+}
+async function gpuGenerate(writeToConfig){
+  const type=$("gpu-type").value;
+  const key=$("gpu-model").value;
+  const headless=$("gpu-headless").checked;
+  const body={gpu_key:key,gpu_type:type,headless};
+  if(writeToConfig){
+    const path=$("gpu-cfg-path").value||cfgPath;
+    if(!path){toast("请填写 config.plist 路径","warn");return;}
+    body.config_path=path;
+  }
+  const r=await api("POST","/api/gpu/properties",body);
+  if(r.error){toast(r.error,"error");return;}
+  const el=$("gpu-preview");
+  el.style.display="block";
+  let html=`<div style="padding:12px;background:var(--bg3);border-radius:8px">
+    <div style="font-size:.84rem;font-weight:600;margin-bottom:8px">${writeToConfig?"✅ "+r.message:"👁️ 预览（未写入）"}</div>`;
+  if(r.device_path){
+    html+=`<div style="font-size:.76rem;color:var(--text4);margin-bottom:6px">DevicePath: <code>${escapeHtml(r.device_path)}</code></div>`;
+  }
+  if(r.boot_args){
+    html+=`<div style="font-size:.78rem;color:var(--lb-warn);margin-bottom:6px">⚠️ 请在 boot-args 中添加: <code>${escapeHtml(r.boot_args)}</code></div>`;
+  }
+  if(r.properties&&Object.keys(r.properties).length){
+    html+=`<pre style="background:var(--bg2);padding:10px;border-radius:6px;font-size:.74rem;color:var(--text3);overflow-x:auto">${escapeHtml(JSON.stringify(r.properties,null,2))}</pre>`;
+  }
+  html+="</div>";
+  el.innerHTML=html;
+  if(writeToConfig)toast(r.message,"success");
+}
+
+// ═══════════════════════════════════════════════════
+//  快速启动向导
+// ═══════════════════════════════════════════════════
+let _qsPlatformGuide={};
+let _qsDetectedPlatform="";
+let _qsSelectedPlatform="";
+let _qsEfiPath="";
+let _qsConfigPath="";
+async function qsInit(){
+  if(!Object.keys(_qsPlatformGuide).length){
+    _qsPlatformGuide=await api("GET","/api/platform/guide");
+  }
+  const sel=$("qs-platform");
+  sel.innerHTML='<option value="">— 选择平台 —</option>'
+    +'<optgroup label="🖥️ 台式机">'
+    +Object.entries(_qsPlatformGuide).filter(([k])=>k.startsWith("desktop")).map(([k,v])=>`<option value="${k}">${escapeHtml(v.label||k)}</option>`).join("")
+    +'</optgroup><optgroup label="💻 笔记本">'
+    +Object.entries(_qsPlatformGuide).filter(([k])=>k.startsWith("laptop")).map(([k,v])=>`<option value="${k}">${escapeHtml(v.label||k)}</option>`).join("")
+    +'</optgroup>';
+}
+function _qsSetStepStatus(step,status,color){
+  const el=$("qs-"+step+"-status");
+  if(el){el.textContent=status;el.style.color=color||"var(--text4)";}
+  const card=$("qs-step-"+step);
+  if(card){card.style.borderLeftColor=color||"var(--border)";}
+}
+async function qsDetectHardware(){
+  _qsSetStepStatus("hw","正在检测…","var(--blue-hl)");
+  const el=$("qs-hw-result");
+  el.innerHTML='<p style="color:var(--text3);font-size:.8rem">检测中…</p>';
+  const r=await api("GET","/api/hardware/detect");
+  if(r.error){_qsSetStepStatus("hw","检测失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  let html='<div style="font-size:.8rem;display:grid;gap:4px">';
+  if(r.cpu&&r.cpu.name)html+=`<div>🖥️ <b>CPU:</b> ${escapeHtml(r.cpu.name)} (${escapeHtml(r.cpu.gen||"")})</div>`;
+  if(r.gpu&&r.gpu.length)html+=`<div>🎮 <b>GPU:</b> ${r.gpu.map(escapeHtml).join(", ")}</div>`;
+  if(r.network&&r.network.length)html+=`<div>🌐 <b>网卡:</b> ${r.network.slice(0,2).map(escapeHtml).join(", ")}</div>`;
+  if(r.audio&&r.audio.length)html+=`<div>🔊 <b>声卡:</b> ${r.audio.slice(0,2).map(escapeHtml).join(", ")}</div>`;
+  // 自动推荐平台
+  if(r.recommendations){
+    for(const rec of r.recommendations){
+      if(rec.type==="platform"&&rec.platform_key){
+        _qsDetectedPlatform=rec.platform_key;
+        html+=`<div style="color:var(--ok-text);margin-top:4px">💡 推荐平台: ${escapeHtml(rec.desc)}</div>`;
+      }
+    }
+  }
+  html+="</div>";
+  el.innerHTML=html;
+  _qsSetStepStatus("hw","✅ 已完成","var(--ok-text)");
+  // 自动选择推荐平台
+  if(_qsDetectedPlatform){
+    $("qs-platform").value=_qsDetectedPlatform;
+    qsPlatformSelected();
+  }
+}
+function qsPlatformSelected(){
+  const key=$("qs-platform").value;
+  if(!key){_qsSetStepStatus("plat","待执行","var(--border)");$("qs-plat-preview").innerHTML="";return;}
+  _qsSelectedPlatform=key;
+  const g=_qsPlatformGuide[key];
+  if(!g)return;
+  $("qs-plat-preview").innerHTML=`<div style="font-size:.78rem;display:grid;gap:4px">
+    <div>SMBIOS: <code>${escapeHtml(g.smbios)}</code></div>
+    <div>Kext: ${(g.kexts||[]).map(k=>`<span class="tag" style="font-size:.72rem">${escapeHtml(k)}</span>`).join(" ")}</div>
+    <div>SSDT: ${(g.ssdts||[]).map(s=>`<span class="tag" style="font-size:.72rem">${escapeHtml(s)}</span>`).join(" ")}</div>
+    <div>Drivers: ${(g.drivers||[]).map(d=>`<span class="tag" style="font-size:.72rem">${escapeHtml(d)}</span>`).join(" ")}</div>
+  </div>`;
+  _qsSetStepStatus("plat","✅ 已选择","var(--ok-text)");
+}
+async function qsCreateAndDownloadOC(){
+  const name=$("qs-efi-name").value.trim()||"MyHackintosh";
+  _qsSetStepStatus("oc","正在创建…","var(--blue-hl)");
+  const el=$("qs-oc-result");
+  el.innerHTML='<p style="font-size:.8rem;color:var(--text3)">创建 EFI 结构…</p>';
+  // 创建 EFI
+  const r1=await api("POST","/api/efi/create",{name});
+  if(r1.error){_qsSetStepStatus("oc","创建失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">❌ ${r1.error}</p>`;return;}
+  _qsEfiPath=r1.path;_qsConfigPath=r1.config_plist;
+  cfgPath=r1.config_plist;
+  el.innerHTML='<p style="font-size:.8rem;color:var(--text3)">EFI 已创建，开始下载 OpenCore…</p>';
+  // 下载 OC
+  const r2=await api("POST","/api/oc/download",{arch:"X64"});
+  if(r2.task_id){
+    el.innerHTML+='<p style="font-size:.8rem;color:var(--ok-text)">✅ OC 下载任务已启动，请到概览页查看进度</p>';
+  }
+  _qsSetStepStatus("oc","✅ 已创建 + 下载中","var(--ok-text)");
+  el.innerHTML+=`<div style="font-size:.76rem;color:var(--text4);margin-top:4px">EFI 路径: ${escapeHtml(_qsEfiPath)}</div>`;
+}
+async function qsDownloadAll(){
+  if(!_qsSelectedPlatform){toast("请先选择平台","warn");return;}
+  _qsSetStepStatus("dl","正在下载…","var(--blue-hl)");
+  const g=_qsPlatformGuide[_qsSelectedPlatform];
+  const el=$("qs-dl-result");
+  el.innerHTML='<p style="font-size:.8rem;color:var(--text3)">启动下载任务…</p>';
+  let kCount=0,sCount=0;
+  for(const n of(g.kexts||[])){await api("POST","/api/kext/download",{name:n}).catch(()=>{});kCount++;}
+  for(const n of(g.ssdts||[])){await api("POST","/api/acpi/download",{name:n}).catch(()=>{});sCount++;}
+  el.innerHTML=`<p style="font-size:.8rem;color:var(--ok-text)">✅ 已启动 ${kCount} 个 Kext + ${sCount} 个 SSDT 下载任务</p>
+    <p style="font-size:.76rem;color:var(--text4)">请到概览页查看下载进度</p>`;
+  _qsSetStepStatus("dl","✅ 下载任务已启动","var(--ok-text)");
+}
+async function qsApplyConfig(){
+  if(!_qsSelectedPlatform){toast("请先选择平台","warn");return;}
+  if(!_qsConfigPath){toast("请先创建 EFI","warn");return;}
+  _qsSetStepStatus("apply","正在应用…","var(--blue-hl)");
+  const el=$("qs-apply-result");
+  el.innerHTML='<p style="font-size:.8rem;color:var(--text3)">应用 Quirks + SMBIOS + Boot Args…</p>';
+  const r=await api("POST","/api/platform/apply",{platform:_qsSelectedPlatform,config_path:_qsConfigPath});
+  if(r.error){_qsSetStepStatus("apply","应用失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  el.innerHTML=`<p style="font-size:.8rem;color:var(--ok-text)">✅ ${r.message}</p>`;
+  // 安装默认 OC drivers
+  try{
+    const inst=await api("POST","/api/oc/install",{efi_target:_qsEfiPath,arch:"X64",drivers:["OpenRuntime.efi","OpenHfsPlus.efi","ResetNvramEntry.efi"],tools:["OpenShell.efi"],resources:true});
+    if(!inst.error)el.innerHTML+='<p style="font-size:.78rem;color:var(--ok-text)">✅ OC .efi + Drivers + Tools 已安装</p>';
+  }catch(e){}
+  _qsSetStepStatus("apply","✅ 配置已完成","var(--ok-text)");
+  el.innerHTML+=`<div style="margin-top:8px;padding:10px;background:var(--ok-bg);border-radius:8px">
+    <div style="font-size:.88rem;font-weight:600;color:var(--ok-text)">🎉 EFI 配置基本完成！</div>
+    <div style="font-size:.78rem;color:var(--text3);margin-top:4px">下一步：下载 macOS 镜像，写入 U 盘启动安装</div>
+    <button class="btn bp sm" style="margin-top:6px" onclick="nav('macos',q('[data-tab=macos]'))">💿 去下载 macOS</button>
+    <button class="btn bs sm" style="margin-left:4px" onclick="openEditor()">✏️ 用编辑器微调 config.plist</button>
+  </div>`;
 }
 
 // ── 初始化 ───────────────────────────────────

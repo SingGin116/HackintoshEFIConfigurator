@@ -229,6 +229,100 @@ KEXT_CATALOG = {
     "HibernationFixup":{"desc": "休眠修复",                                   "repo": "acidanthera/HibernationFixup","pattern": r"HibernationFixup-[\d\.]+-RELEASE\.zip"},
 }
 
+# Kext 依赖 & 冲突表（用于健康检查）
+KEXT_DEPS = {
+    "VirtualSMC":      {"deps": ["Lilu"]},
+    "WhateverGreen":   {"deps": ["Lilu"]},
+    "AppleALC":        {"deps": ["Lilu"]},
+    "RestrictEvents":  {"deps": ["Lilu"]},
+    "FeatureUnlock":   {"deps": ["Lilu"]},
+    "CpuTscSync":      {"deps": ["Lilu"]},
+    "CPUFriend":       {"deps": ["Lilu"]},
+    "VoodooPS2":       {"deps": ["Lilu"]},
+    "BrightnessKeys":  {"deps": ["Lilu"]},
+    "HibernationFixup":{"deps": ["Lilu"]},
+}
+
+# ─────────────────────────────────────────────
+#  GPU DeviceProperties 查找表
+# ─────────────────────────────────────────────
+GPU_INTEL_IGPU_TABLE = {
+    "desktop_intel_4_5": {
+        "label": "Intel 4/5代 核显 (Haswell/Broadwell)",
+        "device_id": "0x0d220003",
+        "ig_platform_id": "0x0d220003",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "Broadwell (5代) 换为 0x16220007",
+    },
+    "desktop_intel_6_7": {
+        "label": "Intel 6/7代 核显 (Skylake/Kaby Lake)",
+        "device_id": "0x59120001",
+        "ig_platform_id": "0x59120001",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "6代 Skylake 使用 0x19120001",
+    },
+    "desktop_intel_8_9": {
+        "label": "Intel 8/9代 核显 (Coffee Lake/Comet Lake)",
+        "device_id": "0x3e9b0007",
+        "ig_platform_id": "0x3e9b0007",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "有独显时用 0x3e920003 (headless)",
+    },
+    "desktop_intel_10": {
+        "label": "Intel 10/11代 核显 (Comet/Rocket Lake)",
+        "device_id": "0x9bc80003",
+        "ig_platform_id": "0x9bc80003",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "有独显时用 0x9bc80002 (headless)",
+    },
+    "desktop_intel_12_13": {
+        "label": "Intel 12-14代 核显 (Alder/Raptor Lake)",
+        "device_id": "0x46800003",
+        "ig_platform_id": "0x00030003",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "12代桌面有独显时用 0x46800004 (headless)",
+    },
+    "laptop_intel_6_7": {
+        "label": "Intel 6/7代 核显 笔记本 (Skylake/Kaby Lake)",
+        "device_id": "0x19160001",
+        "ig_platform_id": "0x19160001",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "",
+    },
+    "laptop_intel_8_9": {
+        "label": "Intel 8/9代 核显 笔记本 (Coffee Lake/Whiskey Lake)",
+        "device_id": "0x3ea50001",
+        "ig_platform_id": "0x3ea50001",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "",
+    },
+    "laptop_intel_10_11": {
+        "label": "Intel 10/11代 核显 笔记本 (Ice/Tiger Lake)",
+        "device_id": "0x9bc40003",
+        "ig_platform_id": "0x0000169a",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "Ice Lake (10代移动) 使用 0x8a520000",
+    },
+    "laptop_intel_12_13": {
+        "label": "Intel 12-14代 核显 笔记本 (Alder/Raptor Lake)",
+        "device_id": "0x46a60001",
+        "ig_platform_id": "0x00002002",
+        "device_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+        "notes": "",
+    },
+}
+
+GPU_DISCRETE_TABLE = {
+    "amd_rx_580":      {"label": "AMD RX 580 (Polaris20)",       "device_id": "0x67df", "model": "AMD Radeon RX 580"},
+    "amd_rx_5700xt":   {"label": "AMD RX 5700 XT (Navi10)",      "device_id": "0x731f", "model": "AMD Radeon RX 5700 XT"},
+    "amd_rx_6600":     {"label": "AMD RX 6600 (Navi23)",         "device_id": "0x73ff", "model": "AMD Radeon RX 6600"},
+    "amd_rx_6700xt":   {"label": "AMD RX 6700 XT (Navi22)",      "device_id": "0x73df", "model": "AMD Radeon RX 6700 XT"},
+    "amd_rx_6800xt":   {"label": "AMD RX 6800 XT (Navi21)",      "device_id": "0x73bf", "model": "AMD Radeon RX 6800 XT"},
+    "amd_rx_7900xt":   {"label": "AMD RX 7900 XT (Navi31)",      "device_id": "0x744c", "model": "AMD Radeon RX 7900 XT"},
+    "amd_vega_64":     {"label": "AMD Vega 64 (Vega20)",         "device_id": "0x66af", "model": "AMD Radeon RX Vega 64"},
+    "nvidia_disabled": {"label": "NVIDIA 独显（禁用，用核显）",   "device_id": "",      "model": "NVIDIA（需 -wegnoegpu 禁用）"},
+}
+
 # ─────────────────────────────────────────────
 #  EFI 目录结构 & 默认 config.plist
 # ─────────────────────────────────────────────
@@ -1152,6 +1246,9 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/efi/projects":   self._api_efi_projects,
             "/api/hardware/detect": self._api_hardware_detect,
             "/api/health/check":   self._api_health_check,
+            "/api/kext/check-updates": self._api_kext_check_updates,
+            "/api/gpu/catalog":    lambda: self._json(200, {"intel_igpu": GPU_INTEL_IGPU_TABLE, "discrete": GPU_DISCRETE_TABLE}),
+            "/api/config/diff":    lambda: self._api_config_diff(params),
         }
         h = routes.get(path)
         if h:
@@ -1204,6 +1301,8 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/plist/validate":  lambda: self._api_plist_validate(body),
             "/api/efi/export":      lambda: self._api_efi_export(body),
             "/api/efi/import":      lambda: self._api_efi_import(body),
+            "/api/config/sanitize": lambda: self._api_config_sanitize(body),
+            "/api/gpu/properties":  lambda: self._api_gpu_properties(body),
         }
         h = routes.get(path)
         if h:
@@ -2162,6 +2261,18 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                     if af and Path(af).name not in disk_acpi:
                         issues.append({"level": "warn", "msg": f"config.plist 引用了 {Path(af).name}，但 ACPI 目录中未找到", "tab": "acpi"})
 
+        # Kext 依赖链检查
+        if config_data and isinstance(config_data, dict):
+            installed_kext_names = set()
+            for kn in kext_names:
+                if kn:
+                    installed_kext_names.add(kn.replace(".kext", ""))
+            for kname, dep_info in KEXT_DEPS.items():
+                if kname in installed_kext_names:
+                    for dep in dep_info.get("deps", []):
+                        if dep not in installed_kext_names:
+                            issues.append({"level": "error", "msg": f"{kname}.kext 依赖 {dep}.kext，但 {dep}.kext 未安装", "tab": "kext"})
+
         # ── 4. 汇总 ──
         errors   = [i for i in issues if i["level"] == "error"]
         warnings = [i for i in issues if i["level"] == "warn"]
@@ -2189,6 +2300,253 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             },
             "issues": issues,
         })
+
+    # ── Kext 更新检查 ──────────────────────────
+    def _api_kext_check_updates(self):
+        """检查已安装 Kext 是否有新版本可用。"""
+        results = []
+        if not KEXT_DIR.exists():
+            return self._json(200, {"updates": [], "checked": 0})
+        # 读取已安装 kext 的版本号
+        installed_versions = {}
+        for kext_dir in KEXT_DIR.iterdir():
+            if not kext_dir.is_dir() or not kext_dir.name.endswith(".kext"):
+                continue
+            info_plist = kext_dir / "Contents" / "Info.plist"
+            if not info_plist.exists():
+                info_plist = kext_dir / "Info.plist"
+            if info_plist.exists():
+                try:
+                    info = read_plist(info_plist)
+                    ver = info.get("CFBundleShortVersionString", info.get("CFBundleVersion", ""))
+                    installed_versions[kext_dir.name.replace(".kext", "")] = str(ver)
+                except Exception:
+                    pass
+
+        if not installed_versions:
+            return self._json(200, {"updates": [], "checked": 0, "message": "没有已安装的 Kext"})
+
+        # 逐个对比 GitHub 最新版本
+        for name, inst_ver in installed_versions.items():
+            if name not in KEXT_CATALOG:
+                continue
+            repo = KEXT_CATALOG[name]["repo"]
+            try:
+                release = get_github_latest_release(repo)
+                if release and release.get("tag_name"):
+                    latest_tag = release["tag_name"].lstrip("v")
+                    # 简单版本比较：去除非数字字符后比较
+                    def _parse_ver(v):
+                        import re as _re
+                        nums = _re.findall(r"\d+", v)
+                        return tuple(int(x) for x in nums[:3]) if nums else (0,)
+                    if _parse_ver(latest_tag) > _parse_ver(inst_ver):
+                        results.append({
+                            "name": name,
+                            "installed": inst_ver,
+                            "latest": latest_tag,
+                            "repo": repo,
+                            "release_url": release.get("html_url", ""),
+                        })
+            except Exception as e:
+                log(f"Kext 更新检查失败 [{name}]: {e}", "WARN")
+
+        self._json(200, {
+            "updates": results,
+            "checked": len(installed_versions),
+            "message": f"发现 {len(results)} 个可更新" if results else "所有 Kext 均为最新版本",
+        })
+
+    # ── config.plist 脱敏 ──────────────────────
+    def _api_config_sanitize(self, body):
+        """生成脱敏版 config.plist，替换序列号/MLB/UUID/ROM。"""
+        config_path = body.get("path", "")
+        if not config_path:
+            # 自动检测
+            configs = list(EFI_DIR.rglob("config.plist"))
+            if not configs:
+                return self._json(404, {"error": "未找到 config.plist"})
+            config_path = str(configs[0])
+        try:
+            p = _safe_path(config_path, must_exist=True)
+            data = read_plist(p)
+        except ValueError as e:
+            return self._json(403, {"error": str(e)})
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+
+        # 脱敏 PlatformInfo
+        generic = data.get("PlatformInfo", {}).get("Generic", {})
+        generic["MLB"]                = "XXXXXXXXXXXXXXXXX"
+        generic["SystemSerialNumber"] = "XXXXXXXXXXXX"
+        generic["SystemUUID"]         = "00000000-0000-0000-0000-000000000000"
+        generic["ROM"]                = b"\x00" * 6
+        data.setdefault("PlatformInfo", {})["Generic"] = generic
+
+        # 脱敏 NVRAM 中的可能包含序列号的变量
+        nvram_add = data.get("NVRAM", {}).get("Add", {})
+        for guid, vars_dict in nvram_add.items():
+            if isinstance(vars_dict, dict):
+                for key in list(vars_dict.keys()):
+                    if "serial" in key.lower() or "mlb" in key.lower():
+                        vars_dict[key] = "REDACTED"
+
+        self._json(200, {
+            "data": plist_to_json_safe(data),
+            "path": config_path,
+            "message": "已生成脱敏配置（序列号/MLB/UUID/ROM 已替换为占位符）",
+        })
+
+    # ── config.plist Diff 对比 ─────────────────
+    def _api_config_diff(self, params):
+        """对比两个备份 ZIP 中的 config.plist。"""
+        zip1 = params.get("backup1", [""])[0] if isinstance(params.get("backup1"), list) else params.get("backup1", "")
+        zip2 = params.get("backup2", [""])[0] if isinstance(params.get("backup2"), list) else params.get("backup2", "")
+        if not zip1 or not zip2:
+            return self._json(400, {"error": "需要 backup1 和 backup2 参数"})
+
+        def _read_config_from_zip(zip_name):
+            zip_path = (BACKUP_DIR / zip_name).resolve()
+            try:
+                zip_path.relative_to(BACKUP_DIR.resolve())
+            except ValueError:
+                return None, "ZIP 路径越界"
+            if not zip_path.exists():
+                return None, "备份文件不存在"
+            try:
+                with zipfile.ZipFile(zip_path, "r") as zf:
+                    # 查找 config.plist
+                    cfg_name = None
+                    for name in zf.namelist():
+                        if name.endswith("config.plist"):
+                            cfg_name = name
+                            break
+                    if not cfg_name:
+                        return None, "备份中未找到 config.plist"
+                    raw = zf.read(cfg_name)
+                    import io
+                    data = plistlib.load(io.BytesIO(raw))
+                    return plist_to_json_safe(data), None
+            except Exception as e:
+                return None, str(e)
+
+        data1, err1 = _read_config_from_zip(zip1)
+        if err1:
+            return self._json(400, {"error": f"读取 {zip1} 失败: {err1}"})
+        data2, err2 = _read_config_from_zip(zip2)
+        if err2:
+            return self._json(400, {"error": f"读取 {zip2} 失败: {err2}"})
+
+        # 递归 diff
+        diffs = []
+        def _diff(d1, d2, path=""):
+            if type(d1) != type(d2):
+                diffs.append({"path": path, "old": d1, "new": d2, "action": "changed"})
+                return
+            if isinstance(d1, dict):
+                all_keys = set(list(d1.keys()) + list(d2.keys()))
+                for k in sorted(all_keys):
+                    child_path = f"{path}.{k}" if path else k
+                    if k not in d1:
+                        diffs.append({"path": child_path, "old": None, "new": d2[k], "action": "added"})
+                    elif k not in d2:
+                        diffs.append({"path": child_path, "old": d1[k], "new": None, "action": "removed"})
+                    elif d1[k] != d2[k]:
+                        _diff(d1[k], d2[k], child_path)
+            elif isinstance(d1, list):
+                max_len = max(len(d1), len(d2))
+                for i in range(max_len):
+                    child_path = f"{path}[{i}]"
+                    if i >= len(d1):
+                        diffs.append({"path": child_path, "old": None, "new": d2[i], "action": "added"})
+                    elif i >= len(d2):
+                        diffs.append({"path": child_path, "old": d1[i], "new": None, "action": "removed"})
+                    elif d1[i] != d2[i]:
+                        _diff(d1[i], d2[i], child_path)
+            else:
+                if d1 != d2:
+                    diffs.append({"path": path, "old": d1, "new": d2, "action": "changed"})
+
+        _diff(data1, data2)
+        added   = [d for d in diffs if d["action"] == "added"]
+        removed = [d for d in diffs if d["action"] == "removed"]
+        changed = [d for d in diffs if d["action"] == "changed"]
+
+        self._json(200, {
+            "backup1": zip1,
+            "backup2": zip2,
+            "diffs": diffs,
+            "summary": {"added": len(added), "removed": len(removed), "changed": len(changed)},
+        })
+
+    # ── GPU DeviceProperties 生成 ──────────────
+    def _api_gpu_properties(self, body):
+        """根据 GPU 选择生成 DeviceProperties.Add 节点。"""
+        gpu_key   = body.get("gpu_key", "")
+        gpu_type  = body.get("gpu_type", "intel_igpu")  # intel_igpu | discrete
+        config_path = body.get("config_path", "")
+        headless  = body.get("headless", False)
+
+        props = {}
+        if gpu_type == "intel_igpu":
+            entry = GPU_INTEL_IGPU_TABLE.get(gpu_key)
+            if not entry:
+                return self._json(400, {"error": f"未知 Intel iGPU 平台: {gpu_key}"})
+            ig_platform_id = entry["ig_platform_id"]
+            device_id = entry["device_id"]
+            # 有独显时切换到 headless 模式
+            if headless and "headless" not in entry.get("notes", "").lower():
+                # 常见 headless id 规则
+                ig_platform_id = ig_platform_id[:-1] + "3" if ig_platform_id.endswith("7") else ig_platform_id
+
+            props["AAPL,ig-platform-id"] = {"__type": "data", "hex": bytes.fromhex(ig_platform_id.replace("0x", "")).hex()}
+            props["device-id"] = {"__type": "data", "hex": bytes.fromhex(device_id.replace("0x", "")).hex()}
+            props["framebuffer-patch-enable"] = {"__type": "data", "hex": "01000000"}
+            props["framebuffer-stolenmem"] = {"__type": "data", "hex": "00003001"}
+
+        elif gpu_type == "discrete":
+            entry = GPU_DISCRETE_TABLE.get(gpu_key)
+            if not entry:
+                return self._json(400, {"error": f"未知独立显卡: {gpu_key}"})
+            if entry["device_id"]:
+                props["model"] = entry["model"]
+                props["device-id"] = {"__type": "data", "hex": bytes.fromhex(entry["device_id"]).hex()}
+            else:
+                # NVIDIA 禁用场景
+                return self._json(200, {
+                    "properties": {},
+                    "boot_args": "-wegnoegpu",
+                    "message": "NVIDIA 独显已配置为禁用（通过 boot-args -wegnoegpu）",
+                })
+        else:
+            return self._json(400, {"error": "未知 gpu_type"})
+
+        device_path = entry.get("device_path", "PciRoot(0x0)/Pci(0x2,0x0)")
+
+        # 如果提供了 config_path，直接写入
+        if config_path:
+            try:
+                p = _safe_path(config_path, must_exist=True)
+                data = read_plist(p)
+                dp_add = data.setdefault("DeviceProperties", {}).setdefault("Add", {})
+                dp_add[device_path] = json_safe_to_plist(props)
+                write_plist(p, data)
+                log(f"GPU DeviceProperties 已写入: {device_path}")
+                self._json(200, {
+                    "properties": props,
+                    "device_path": device_path,
+                    "message": f"已写入 DeviceProperties → {device_path}",
+                })
+            except ValueError as e:
+                self._json(403, {"error": str(e)})
+            except Exception as e:
+                self._json(500, {"error": str(e)})
+        else:
+            self._json(200, {
+                "properties": props,
+                "device_path": device_path,
+                "message": "已生成 DeviceProperties（未写入，请提供 config_path 以写入）",
+            })
 
     def _api_tasks(self):
         with task_lock:
