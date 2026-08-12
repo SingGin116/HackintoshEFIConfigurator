@@ -176,6 +176,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
   <div class="ni" data-tab="projects" onclick="nav('projects',this)"><span class="ic">📁</span>项目列表</div>
   <div class="ni" data-tab="backup"   onclick="nav('backup',this)">  <span class="ic">💾</span>备份/恢复</div>
   <div class="ni" data-tab="hardware" onclick="nav('hardware',this)"><span class="ic">🔍</span>硬件检测</div>
+  <div class="ni" data-tab="efimount" onclick="nav('efimount',this)"><span class="ic">📀</span>EFI 挂载</div>
 </nav>
 
 <main class="main">
@@ -704,6 +705,18 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
   </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════ -->
+<!--  EFI 分区挂载助手  -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="tab-efimount" class="tc">
+  <div class="card"><h2>📀 EFI 分区挂载助手</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">检测磁盘并挂载/卸载 EFI 分区，方便将生成的 EFI 文件复制到系统分区。需要管理员/sudo 权限。</p>
+    <button class="btn bs" onclick="loadEfiDisks()" style="margin-bottom:12px">🔄 扫描磁盘</button>
+    <div id="efi-disks-result" style="margin-top:8px"></div>
+    <div id="efi-mount-status" style="margin-top:12px"></div>
+  </div>
+</div>
+
 </main>
 </div>
 
@@ -771,6 +784,7 @@ function nav(name,el){
     hardware:()=>{},
     gpu:()=>loadGpuCatalog(),
     quickstart:()=>qsInit(),
+    efimount:()=>loadEfiDisks(),
   }[name]||(() => {}))();
 }
 
@@ -2094,6 +2108,90 @@ async function qsApplyConfig(){
     <button class="btn bp sm" style="margin-top:6px" onclick="nav('macos',q('[data-tab=macos]'))">💿 去下载 macOS</button>
     <button class="btn bs sm" style="margin-left:4px" onclick="openEditor()">✏️ 用编辑器微调 config.plist</button>
   </div>`;
+}
+
+// ── EFI 分区挂载助手 ───────────────────────────
+async function loadEfiDisks(){
+  const el=$("efi-disks-result");
+  el.innerHTML='<p style="font-size:.82rem;color:var(--text3)">⏳ 正在扫描磁盘…</p>';
+  const r=await api("GET","/api/efi/disks");
+  if(r.error){el.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  if(!r.disks||r.disks.length===0){
+    el.innerHTML=`<p style="color:var(--warn-text)">⚠️ ${r.error||'未检测到磁盘'}</p>`;
+    return;
+  }
+  const plat=r.platform||'';
+  let h=`<p style="font-size:.78rem;color:var(--text3);margin-bottom:8px">平台: ${escapeHtml(plat)} | 检测到 ${r.disks.length} 个磁盘</p>`;
+  for(const disk of r.disks){
+    h+=`<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:10px">`;
+    h+=`<div style="font-weight:600;font-size:.85rem;margin-bottom:6px">💽 ${escapeHtml(disk.name||'Disk')} ${disk.size?'('+escapeHtml(disk.size)+')':''} <span style="font-size:.72rem;color:var(--text3)">${escapeHtml(disk.device||'')}</span></div>`;
+    if(disk.partitions&&disk.partitions.length>0){
+      h+='<table style="width:100%;font-size:.78rem;border-collapse:collapse">';
+      h+='<tr style="color:var(--text3);border-bottom:1px solid var(--border)"><td style="padding:3px 6px">#</td><td>名称</td><td>类型</td><td>大小</td><td>设备</td><td>操作</td></tr>';
+      for(const p of disk.partitions){
+        const efiStyle=p.is_efi?'style="background:var(--ok-bg)"':'';
+        const efiIcon=p.is_efi?'🔵 EFI':'';
+        h+=`<tr ${efiStyle}>`;
+        h+=`<td style="padding:3px 6px">${escapeHtml(p.index||'')}</td>`;
+        h+=`<td>${escapeHtml(p.name||'')} ${efiIcon}</td>`;
+        h+=`<td>${escapeHtml(p.type||'')}</td>`;
+        h+=`<td>${escapeHtml(p.size||'')}</td>`;
+        h+=`<td style="font-size:.72rem">${escapeHtml(p.device||'')}</td>`;
+        if(p.is_efi){
+          const mp=p.mountpoint||p.drive_letter||'';
+          if(mp){
+            h+=`<td><span style="font-size:.72rem;color:var(--ok-text)">已挂载: ${escapeHtml(mp)}</span> <button class="btn sm" style="padding:2px 8px;font-size:.7rem" onclick="unmountEfi('${escapeHtml(mp)}')">卸载</button></td>`;
+          }else{
+            h+=`<td><button class="btn bs sm" style="padding:2px 8px;font-size:.7rem" onclick="mountEfi('${escapeHtml(p.device)}')">挂载</button></td>`;
+          }
+        }else{
+          h+='<td style="color:var(--text3)">—</td>';
+        }
+        h+='</tr>';
+      }
+      h+='</table>';
+    }else{
+      h+='<p style="font-size:.76rem;color:var(--text3)">无分区信息</p>';
+    }
+    h+='</div>';
+  }
+  // 平台提示
+  if(plat==='win32'){
+    h+=`<div style="margin-top:8px;padding:10px;background:var(--warn-bg);border-radius:8px;font-size:.76rem;color:var(--warn-text)">
+      💡 Windows 提示：EFI 分区默认不分配盘符。挂载后可通过资源管理器访问。如需手动操作，以管理员身份运行 <code>mountvol Z: \\\\?\\Volume{GUID}\\</code>
+    </div>`;
+  }else if(plat==='darwin'){
+    h+=`<div style="margin-top:8px;padding:10px;background:var(--info-bg);border-radius:8px;font-size:.76rem;color:var(--info-text)">
+      💡 macOS 提示：挂载后 EFI 分区将出现在 /Volumes/EFI。可用 <code>open /Volumes/EFI</code> 在 Finder 中打开。
+    </div>`;
+  }else if(plat&&plat.startsWith('linux')){
+    h+=`<div style="margin-top:8px;padding:10px;background:var(--info-bg);border-radius:8px;font-size:.76rem;color:var(--info-text)">
+      💡 Linux 提示：需要 sudo 权限。挂载点默认为 /mnt/efi。
+    </div>`;
+  }
+  el.innerHTML=h;
+}
+
+async function mountEfi(device){
+  $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">⏳ 正在挂载 ${escapeHtml(device)}…</p>`;
+  const body={device};
+  // Linux 需要指定挂载点
+  const plat=window._platform||'';
+  if(plat.startsWith('linux')){body.mount_point='/mnt/efi';}
+  const r=await api("POST","/api/efi/mount",body);
+  if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;
+  // 重新扫描
+  setTimeout(()=>loadEfiDisks(),1000);
+}
+
+async function unmountEfi(mountPoint){
+  $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">⏳ 正在卸载 ${escapeHtml(mountPoint)}…</p>`;
+  const r=await api("POST","/api/efi/unmount",{mount_point:mountPoint});
+  if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;
+  // 重新扫描
+  setTimeout(()=>loadEfiDisks(),1000);
 }
 
 // ── 初始化 ───────────────────────────────────

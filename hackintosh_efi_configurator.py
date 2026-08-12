@@ -1249,6 +1249,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/kext/check-updates": self._api_kext_check_updates,
             "/api/gpu/catalog":    lambda: self._json(200, {"intel_igpu": GPU_INTEL_IGPU_TABLE, "discrete": GPU_DISCRETE_TABLE}),
             "/api/config/diff":    lambda: self._api_config_diff(params),
+            "/api/efi/disks":      self._api_efi_disks,
         }
         h = routes.get(path)
         if h:
@@ -1303,6 +1304,8 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/efi/import":      lambda: self._api_efi_import(body),
             "/api/config/sanitize": lambda: self._api_config_sanitize(body),
             "/api/gpu/properties":  lambda: self._api_gpu_properties(body),
+            "/api/efi/mount":       lambda: self._api_efi_mount(body),
+            "/api/efi/unmount":     lambda: self._api_efi_unmount(body),
         }
         h = routes.get(path)
         if h:
@@ -2548,6 +2551,172 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 "message": "已生成 DeviceProperties（未写入，请提供 config_path 以写入）",
             })
 
+    # ── EFI 分区挂载助手 ──────────────────────
+    def _api_efi_disks(self):
+        """列出所有磁盘及其分区，标识 EFI 分区。"""
+        import subprocess
+        disks = []
+        plat = sys.platform
+        try:
+            if plat == "darwin":
+                # macOS: diskutil list
+                out = subprocess.check_output(["diskutil", "list"], text=True, encoding="utf-8", errors="ignore", timeout=15)
+                cur_disk = None
+                for line in out.splitlines():
+                    line_s = line.strip()
+                    # /dev/disk0 (internal, physical):
+                    m = re.match(r"/dev/(disk\d+)", line_s)
+                    if m:
+                        if cur_disk:
+                            disks.append(cur_disk)
+                        cur_disk = {"name": m.group(1), "device": f"/dev/{m.group(1)}", "partitions": []}
+                        continue
+                    # 0: GUID_partition_scheme *500.3 GB disk0
+                    m2 = re.match(r"(\d+):\s+\S+\s+\*?([\d.]+)\s+(\S+)\s+(disk\d+)", line_s)
+                    if m2 and cur_disk:
+                        cur_disk["size"] = m2.group(2) + " " + m2.group(3)
+                        continue
+                    # 1: EFI EFI 209.7 MB disk0s1
+                    m3 = re.match(r"(\d+):\s+(\S+)\s+(\S+)\s+([\d.]+\s+\S+)\s+(disk\d+s\d+)", line_s)
+                    if m3 and cur_disk:
+                        ptype = m3.group(3)
+                        is_efi = (m3.group(2).upper() == "EFI" or ptype.upper() == "EFI")
+                        cur_disk["partitions"].append({
+                            "index": m3.group(1),
+                            "name": m3.group(2),
+                            "type": ptype,
+                            "size": m3.group(4),
+                            "device": f"/dev/{m3.group(5)}",
+                            "is_efi": is_efi,
+                        })
+                if cur_disk:
+                    disks.append(cur_disk)
+            elif plat == "win32":
+                # Windows: diskpart
+                out = subprocess.check_output(
+                    ["powershell", "-NoProfile", "-Command",
+                     "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                     "Get-Partition | Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | ConvertTo-Json -Compress"],
+                    text=True, encoding="utf-8", errors="ignore", timeout=15)
+                import json as _json
+                parts_data = _json.loads(out) if out.strip() else []
+                if isinstance(parts_data, dict):
+                    parts_data = [parts_data]
+                disk_map = {}
+                for p in parts_data:
+                    dn = str(p.get("DiskNumber", 0))
+                    if dn not in disk_map:
+                        disk_map[dn] = {"name": f"Disk {dn}", "device": f"\\\\.\\PhysicalDrive{dn}", "partitions": []}
+                    gpt_type = p.get("GptType", "") or ""
+                    ptype = p.get("Type", "") or ""
+                    is_efi = ("c12a7328-f81f-11d2-ba4b-00a0c93ec93b" in gpt_type.lower()) or ("system" in ptype.lower())
+                    sz = p.get("Size", 0)
+                    if sz:
+                        sz_str = f"{sz / 1024 / 1024 / 1024:.1f} GB" if sz >= 1024**3 else f"{sz / 1024 / 1024:.0f} MB"
+                    else:
+                        sz_str = "N/A"
+                    dl = p.get("DriveLetter", "")
+                    disk_map[dn]["partitions"].append({
+                        "index": str(p.get("PartitionNumber", 0)),
+                        "name": ptype or "Partition",
+                        "type": ptype,
+                        "size": sz_str,
+                        "device": f"\\\\.\\PHYSICALDRIVE{dn} Part{p.get('PartitionNumber',0)}",
+                        "is_efi": is_efi,
+                        "drive_letter": dl if dl else "",
+                    })
+                disks = list(disk_map.values())
+            elif plat.startswith("linux"):
+                # Linux: lsblk --json
+                out = subprocess.check_output(
+                    ["lsblk", "--json", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,PARTTYPENAME"],
+                    text=True, encoding="utf-8", errors="ignore", timeout=15)
+                import json as _json
+                data = _json.loads(out)
+                for blk in data.get("blockdevices", []):
+                    if blk.get("type") != "disk":
+                        continue
+                    disk = {"name": blk["name"], "device": f"/dev/{blk['name']}", "size": blk.get("size", "N/A"), "partitions": []}
+                    for child in blk.get("children", []):
+                        ptype = child.get("parttypename", "") or ""
+                        fstype = child.get("fstype", "") or ""
+                        is_efi = ("EFI" in ptype.upper()) or (fstype == "vfat" and "boot" in ptype.lower())
+                        disk["partitions"].append({
+                            "index": child["name"].replace(blk["name"], ""),
+                            "name": child["name"],
+                            "type": ptype or fstype,
+                            "size": child.get("size", "N/A"),
+                            "device": f"/dev/{child['name']}",
+                            "is_efi": is_efi,
+                            "mountpoint": child.get("mountpoint", "") or "",
+                        })
+                    disks.append(disk)
+        except FileNotFoundError:
+            return self._json(200, {"disks": [], "error": "未找到磁盘管理工具（diskutil/lsblk/diskpart）"})
+        except Exception as e:
+            return self._json(200, {"disks": [], "error": str(e)})
+        return self._json(200, {"disks": disks, "platform": plat})
+
+    def _api_efi_mount(self, body):
+        """挂载 EFI 分区。"""
+        import subprocess
+        device = body.get("device", "")
+        plat = sys.platform
+        if not device:
+            return self._json(400, {"error": "缺少 device 参数"})
+        try:
+            if plat == "darwin":
+                # macOS: diskutil mount /dev/diskXs1
+                subprocess.check_call(["diskutil", "mount", device], timeout=15)
+                # 获取挂载点
+                mp = subprocess.check_output(["diskutil", "info", "-plist", device], text=True, timeout=15)
+                mp_data = plistlib.loads(mp.encode())
+                mount_point = mp_data.get("MountPoint", "/Volumes/EFI")
+                return self._json(200, {"message": f"已挂载 {device}", "mount_point": mount_point})
+            elif plat.startswith("linux"):
+                mount_point = body.get("mount_point", "/mnt/efi")
+                subprocess.check_call(["sudo", "mount", device, mount_point], timeout=15)
+                return self._json(200, {"message": f"已挂载 {device} → {mount_point}", "mount_point": mount_point})
+            elif plat == "win32":
+                # Windows: mountvol to assign a drive letter
+                # device format: \\.\PHYSICALDRIVE0 Part1
+                vol_id = body.get("volume_id", "")
+                if not vol_id:
+                    return self._json(400, {"error": "Windows 下需要 volume_id 参数（卷 GUID 路径）"})
+                drive_letter = body.get("drive_letter", "Z:")
+                subprocess.check_call(["mountvol", drive_letter, vol_id], timeout=15)
+                return self._json(200, {"message": f"已挂载 EFI 分区到 {drive_letter}", "mount_point": drive_letter})
+            else:
+                return self._json(400, {"error": f"不支持的平台: {plat}"})
+        except subprocess.CalledProcessError as e:
+            return self._json(500, {"error": f"挂载失败 (exit {e.returncode}): {e}"})
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+
+    def _api_efi_unmount(self, body):
+        """卸载 EFI 分区。"""
+        import subprocess
+        mount_point = body.get("mount_point", "")
+        plat = sys.platform
+        if not mount_point:
+            return self._json(400, {"error": "缺少 mount_point 参数"})
+        try:
+            if plat == "darwin":
+                subprocess.check_call(["diskutil", "unmount", mount_point], timeout=15)
+                return self._json(200, {"message": f"已卸载 {mount_point}"})
+            elif plat.startswith("linux"):
+                subprocess.check_call(["sudo", "umount", mount_point], timeout=15)
+                return self._json(200, {"message": f"已卸载 {mount_point}"})
+            elif plat == "win32":
+                subprocess.check_call(["mountvol", mount_point, "/d"], timeout=15)
+                return self._json(200, {"message": f"已卸载 {mount_point}"})
+            else:
+                return self._json(400, {"error": f"不支持的平台: {plat}"})
+        except subprocess.CalledProcessError as e:
+            return self._json(500, {"error": f"卸载失败 (exit {e.returncode}): {e}"})
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+
     def _api_tasks(self):
         with task_lock:
             self._json(200, dict(download_tasks))
@@ -3393,8 +3562,396 @@ def _apply_settings(settings: dict):
     if node_name in GH_PROXY_NODES:
         _gh_proxy_prefix = GH_PROXY_NODES[node_name]
 
+# ─────────────────────────────────────────────
+#  CLI 命令行模式
+# ─────────────────────────────────────────────
+
+def _cli_help():
+    print("""Hackintosh EFI Configurator - CLI 模式
+用法: python hackintosh_efi_configurator.py cli <子命令> [选项]
+
+子命令:
+  list-platforms       列出所有可用平台预设
+  apply-platform       应用平台预设到 config.plist
+  health-check         运行健康检查
+  sanitize             生成脱敏 config.plist
+  list-kexts           列出已安装 Kext
+  check-updates        检查 Kext 更新
+  list-disks           列出磁盘和 EFI 分区
+  mount-efi            挂载 EFI 分区
+  unmount-efi          卸载 EFI 分区
+  version              显示版本信息
+
+示例:
+  python hackintosh_efi_configurator.py cli list-platforms
+  python hackintosh_efi_configurator.py cli apply-platform --platform desktop_intel_12_13
+  python hackintosh_efi_configurator.py cli health-check
+  python hackintosh_efi_configurator.py cli sanitize --output sanitized_config.plist
+  python hackintosh_efi_configurator.py cli list-disks
+  python hackintosh_efi_configurator.py cli mount-efi --device /dev/disk0s1
+""")
+
+def _cli_list_platforms():
+    print(f"{'Key':<30} {'名称':<25} {'SMBIOS':<20} {'Kexts'}")
+    print("-" * 100)
+    for key, guide in PLATFORM_GUIDE.items():
+        kexts = ", ".join(guide.get("kexts", [])[:3])
+        if len(guide.get("kexts", [])) > 3:
+            kexts += f" ... (+{len(guide['kexts']) - 3})"
+        print(f"{key:<30} {guide['name']:<25} {guide['smbios']:<20} {kexts}")
+
+def _cli_apply_platform(platform_key, config_path=None):
+    if platform_key not in PLATFORM_GUIDE:
+        print(f"  ❌ 未知平台: {platform_key}")
+        print(f"  可用平台: {', '.join(PLATFORM_GUIDE.keys())}")
+        return
+    if not config_path:
+        configs = list(EFI_DIR.rglob("config.plist"))
+        if not configs:
+            print("  ❌ 未找到 config.plist，请用 --config 指定路径")
+            return
+        config_path = str(configs[0])
+    p = Path(config_path)
+    if not p.exists():
+        print(f"  ❌ 文件不存在: {config_path}")
+        return
+    guide = PLATFORM_GUIDE[platform_key]
+    try:
+        data = read_plist(p)
+        data.setdefault("PlatformInfo", {}).setdefault("Generic", {})["SystemProductName"] = guide["smbios"]
+        kq = data.setdefault("Kernel", {}).setdefault("Quirks", {})
+        kq.update(guide.get("kernel_quirks", {}))
+        bq = data.setdefault("Booter", {}).setdefault("Quirks", {})
+        bq.update(guide.get("booter_quirks", {}))
+        guid = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
+        data.setdefault("NVRAM", {}).setdefault("Add", {}).setdefault(guid, {})["boot-args"] = guide.get("boot_args", "")
+        write_plist(p, data)
+        print(f"  ✅ 已应用平台配置: {guide['name']} → {config_path}")
+        print(f"     SMBIOS: {guide['smbios']}")
+        print(f"     推荐 Kexts: {', '.join(guide.get('kexts', []))}")
+        print(f"     推荐 SSDTs: {', '.join(guide.get('ssdts', []))}")
+        print(f"     推荐驱动: {', '.join(guide.get('drivers', []))}")
+    except Exception as e:
+        print(f"  ❌ 应用失败: {e}")
+
+def _cli_health_check():
+    issues = []
+    configs = list(EFI_DIR.rglob("config.plist"))
+    if not configs:
+        print("  ⚠️ 未找到 config.plist")
+        return
+    config_path = configs[0]
+    try:
+        config_data = read_plist(config_path)
+    except Exception as e:
+        print(f"  ❌ config.plist 读取失败: {e}")
+        return
+    # 检查基本节点
+    for node in ["PlatformInfo", "Kernel", "NVRAM", "UEFI"]:
+        if node not in config_data:
+            issues.append(("error", f"缺少关键节点: {node}"))
+    # 检查 SMBIOS
+    pi = config_data.get("PlatformInfo", {})
+    generic = pi.get("Generic", {})
+    for field in ["SystemProductName", "SystemSerialNumber", "MLB", "SystemUUID"]:
+        val = generic.get(field, "")
+        if not val or val.startswith("XXX") or val == "00000000-0000-0000-0000-000000000000":
+            issues.append(("warn", f"SMBIOS.{field} 为空或占位符"))
+    # 检查 Kext 依赖
+    kext_names = set()
+    for k in KEXT_DIR.iterdir():
+        if k.is_dir() and k.name.endswith(".kext"):
+            kext_names.add(k.name.replace(".kext", ""))
+    for kname, dep_info in KEXT_DEPS.items():
+        if kname in kext_names:
+            for dep in dep_info.get("deps", []):
+                if dep not in kext_names:
+                    issues.append(("error", f"{kname}.kext 依赖 {dep}.kext，但 {dep}.kext 未安装"))
+    # 检查 config 中的 Kext 条目与实际文件
+    kernel_add = config_data.get("Kernel", {}).get("Add", [])
+    if not kernel_add:
+        issues.append(("warn", "Kernel.Add 为空，未配置任何 Kext"))
+    # 输出
+    errors = [i for i in issues if i[0] == "error"]
+    warns = [i for i in issues if i[0] == "warn"]
+    print(f"  健康检查报告 — {config_path}")
+    print(f"  {'=' * 50}")
+    print(f"  ❌ 错误: {len(errors)}  |  ⚠️ 警告: {len(warns)}")
+    print(f"  {'=' * 50}")
+    for level, msg in issues:
+        icon = "❌" if level == "error" else "⚠️"
+        print(f"  {icon} [{level}] {msg}")
+    if not issues:
+        print("  ✅ 未发现问题")
+    print(f"  已安装 Kext: {', '.join(sorted(kext_names)) if kext_names else '无'}")
+
+def _cli_sanitize(config_path=None, output_path=None):
+    if not config_path:
+        configs = list(EFI_DIR.rglob("config.plist"))
+        if not configs:
+            print("  ❌ 未找到 config.plist，请用 --config 指定路径")
+            return
+        config_path = str(configs[0])
+    p = Path(config_path)
+    if not p.exists():
+        print(f"  ❌ 文件不存在: {config_path}")
+        return
+    if not output_path:
+        output_path = str(p.parent / "config_sanitized.plist")
+    try:
+        data = read_plist(p)
+        generic = data.get("PlatformInfo", {}).get("Generic", {})
+        generic["SystemSerialNumber"] = "XXXXXXXXXXXX"
+        generic["MLB"] = "XXXXXXXXXXXXXXXXX"
+        generic["SystemUUID"] = "00000000-0000-0000-0000-000000000000"
+        generic["ROM"] = b"\x00" * 6
+        # NVRAM 敏感变量
+        nvram_add = data.get("NVRAM", {}).get("Add", {})
+        for guid, vars_dict in nvram_add.items():
+            for key in list(vars_dict.keys()):
+                if "serial" in key.lower() or "mlb" in key.lower():
+                    vars_dict[key] = "XXXXXXXXXXXX"
+        write_plist(Path(output_path), data)
+        print(f"  ✅ 脱敏配置已生成: {output_path}")
+        print(f"     原始文件: {config_path}")
+        print(f"     已替换: Serial, MLB, UUID, ROM, NVRAM 敏感变量")
+    except Exception as e:
+        print(f"  ❌ 脱敏失败: {e}")
+
+def _cli_list_kexts():
+    kexts = list_kexts_in_dir(KEXT_DIR)
+    if not kexts:
+        print("  未安装任何 Kext")
+        return
+    print(f"  已安装 Kext ({len(kexts)} 个):")
+    print(f"  {'=' * 50}")
+    for k in kexts:
+        # 尝试读取版本
+        info_plist = KEXT_DIR / k / "Contents" / "Info.plist"
+        if not info_plist.exists():
+            info_plist = KEXT_DIR / k / "Info.plist"
+        ver = "?"
+        if info_plist.exists():
+            try:
+                info = read_plist(info_plist)
+                ver = info.get("CFBundleShortVersionString", "?")
+            except Exception:
+                pass
+        print(f"  📦 {k:<35} v{ver}")
+
+def _cli_check_updates():
+    kexts = list_kexts_in_dir(KEXT_DIR)
+    if not kexts:
+        print("  未安装任何 Kext")
+        return
+    print(f"  检查 Kext 更新 ({len(kexts)} 个)...")
+    print(f"  {'=' * 60}")
+    for kname in kexts:
+        short = kname.replace(".kext", "")
+        info_plist = KEXT_DIR / kname / "Contents" / "Info.plist"
+        if not info_plist.exists():
+            info_plist = KEXT_DIR / kname / "Info.plist"
+        if not info_plist.exists():
+            print(f"  ⏭️  {short:<30} 跳过（无 Info.plist）")
+            continue
+        try:
+            info = read_plist(info_plist)
+            local_ver = str(info.get("CFBundleShortVersionString", "?"))
+        except Exception:
+            local_ver = "?"
+        if short not in KEXT_CATALOG:
+            print(f"  ⏭️  {short:<30} v{local_ver}（不在目录中，跳过）")
+            continue
+        cat = KEXT_CATALOG[short]
+        try:
+            latest = get_github_latest_release(cat["repo"])
+            latest_tag = latest.get("tag_name", "?")
+            # 简单版本对比
+            newer = _compare_versions(latest_tag.lstrip("v"), local_ver.lstrip("v"))
+            if newer > 0:
+                print(f"  🆙  {short:<30} v{local_ver:<12} → {latest_tag}")
+            else:
+                print(f"  ✅  {short:<30} v{local_ver:<12} (最新)")
+        except Exception as e:
+            print(f"  ❓  {short:<30} v{local_ver} (检查失败: {e})")
+
+def _compare_versions(v1, v2):
+    """比较两个版本号，返回 >0 如果 v1>v2，=0 相等，<0 v1<v2"""
+    def _parse(v):
+        parts = re.findall(r"\d+", v)
+        return tuple(int(x) for x in parts)
+    try:
+        a, b = _parse(v1), _parse(v2)
+        # 补齐长度
+        while len(a) < len(b): a += (0,)
+        while len(b) < len(a): b += (0,)
+        return (a > b) - (a < b)
+    except Exception:
+        return 0
+
+def _cli_list_disks():
+    import subprocess
+    plat = sys.platform
+    print(f"  平台: {plat}")
+    print(f"  {'=' * 60}")
+    try:
+        if plat == "darwin":
+            out = subprocess.check_output(["diskutil", "list"], text=True, encoding="utf-8", errors="ignore", timeout=15)
+            print(out)
+            # 高亮 EFI 分区
+            for line in out.splitlines():
+                if "EFI" in line and "disk" in line:
+                    print(f"  >>> EFI 分区: {line.strip()}")
+        elif plat.startswith("linux"):
+            out = subprocess.check_output(["lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,PARTTYPENAME"], text=True, encoding="utf-8", errors="ignore", timeout=15)
+            print(out)
+            for line in out.splitlines():
+                if "EFI" in line.upper():
+                    print(f"  >>> EFI 分区: {line.strip()}")
+        elif plat == "win32":
+            out = subprocess.check_output(
+                ["powershell", "-NoProfile", "-Command",
+                 "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                 "Get-Partition | Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | Format-Table -AutoSize"],
+                text=True, encoding="utf-8", errors="ignore", timeout=15)
+            print(out)
+            print("  💡 Windows 下 EFI 分区 GptType 为 c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
+            print("  💡 使用 mountvol 查看卷 GUID: mountvol")
+    except FileNotFoundError:
+        print("  ❌ 未找到磁盘管理工具")
+    except Exception as e:
+        print(f"  ❌ {e}")
+
+def _cli_mount_efi(device=None, mount_point=None):
+    import subprocess
+    plat = sys.platform
+    if not device:
+        print("  ❌ 请用 --device 指定 EFI 分区设备路径")
+        print("  💡 使用 'cli list-disks' 查看可用磁盘")
+        return
+    try:
+        if plat == "darwin":
+            subprocess.check_call(["diskutil", "mount", device], timeout=15)
+            mp = subprocess.check_output(["diskutil", "info", "-plist", device], text=True, timeout=15)
+            mp_data = plistlib.loads(mp.encode())
+            mount_point = mp_data.get("MountPoint", "/Volumes/EFI")
+            print(f"  ✅ 已挂载 {device} → {mount_point}")
+        elif plat.startswith("linux"):
+            if not mount_point:
+                mount_point = "/mnt/efi"
+            Path(mount_point).mkdir(parents=True, exist_ok=True)
+            subprocess.check_call(["sudo", "mount", device, mount_point], timeout=15)
+            print(f"  ✅ 已挂载 {device} → {mount_point}")
+        elif plat == "win32":
+            if not mount_point:
+                mount_point = "Z:"
+            print(f"  💡 Windows 下请使用 mountvol 命令:")
+            print(f"     mountvol {mount_point} \\\\?\\Volume{{GUID}}\\")
+            print(f"  ⚠️  Windows 挂载 EFI 分区需要管理员权限和卷 GUID")
+        else:
+            print(f"  ❌ 不支持的平台: {plat}")
+    except subprocess.CalledProcessError as e:
+        print(f"  ❌ 挂载失败 (exit {e.returncode})")
+    except Exception as e:
+        print(f"  ❌ {e}")
+
+def _cli_unmount_efi(mount_point=None):
+    import subprocess
+    plat = sys.platform
+    if not mount_point:
+        if plat == "darwin":
+            mount_point = "/Volumes/EFI"
+        else:
+            mount_point = "/mnt/efi"
+    try:
+        if plat == "darwin":
+            subprocess.check_call(["diskutil", "unmount", mount_point], timeout=15)
+            print(f"  ✅ 已卸载 {mount_point}")
+        elif plat.startswith("linux"):
+            subprocess.check_call(["sudo", "umount", mount_point], timeout=15)
+            print(f"  ✅ 已卸载 {mount_point}")
+        elif plat == "win32":
+            subprocess.check_call(["mountvol", mount_point, "/d"], timeout=15)
+            print(f"  ✅ 已卸载 {mount_point}")
+        else:
+            print(f"  ❌ 不支持的平台: {plat}")
+    except subprocess.CalledProcessError as e:
+        print(f"  ❌ 卸载失败 (exit {e.returncode})")
+    except Exception as e:
+        print(f"  ❌ {e}")
+
+def cli_main(args):
+    """CLI 命令行模式入口。"""
+    # 加载设置
+    cfg = _load_settings_file()
+    _apply_settings(cfg)
+    if cfg.get("download_path"):
+        dl = Path(cfg["download_path"]).resolve()
+        if dl.exists() and dl.is_dir():
+            global BASE_DIR, KEXT_DIR, EFI_DIR, ACPI_DIR, TOOLS_DIR, MACOS_DIR, OC_DIR, LOG_FILE
+            BASE_DIR  = dl
+            KEXT_DIR  = BASE_DIR / "Kexts"
+            EFI_DIR   = BASE_DIR / "EFI"
+            ACPI_DIR  = BASE_DIR / "ACPI"
+            TOOLS_DIR = BASE_DIR / "Tools"
+            MACOS_DIR = BASE_DIR / "macOS"
+            OC_DIR    = BASE_DIR / "OpenCore"
+            LOG_FILE  = BASE_DIR / "efi_tool.log"
+            _init_dirs()
+
+    if not args:
+        _cli_help()
+        return
+
+    cmd = args[0]
+    rest = args[1:]
+
+    # 解析 --key value 参数
+    opts = {}
+    positional = []
+    i = 0
+    while i < len(rest):
+        if rest[i].startswith("--") and i + 1 < len(rest):
+            opts[rest[i][2:]] = rest[i + 1]
+            i += 2
+        else:
+            positional.append(rest[i])
+            i += 1
+
+    if cmd == "list-platforms":
+        _cli_list_platforms()
+    elif cmd == "apply-platform":
+        _cli_apply_platform(opts.get("platform", ""), opts.get("config"))
+    elif cmd == "health-check":
+        _cli_health_check()
+    elif cmd == "sanitize":
+        _cli_sanitize(opts.get("config"), opts.get("output"))
+    elif cmd == "list-kexts":
+        _cli_list_kexts()
+    elif cmd == "check-updates":
+        _cli_check_updates()
+    elif cmd == "list-disks":
+        _cli_list_disks()
+    elif cmd == "mount-efi":
+        _cli_mount_efi(opts.get("device"), opts.get("mount-point"))
+    elif cmd == "unmount-efi":
+        _cli_unmount_efi(opts.get("mount-point"))
+    elif cmd == "version":
+        print("Hackintosh EFI Configurator v2.0 (CLI)")
+        print(f"Python {sys.version}")
+        print(f"Platform: {sys.platform}")
+        print(f"工作目录: {BASE_DIR}")
+    else:
+        print(f"  ❌ 未知子命令: {cmd}")
+        _cli_help()
+
 def main():
     global _gh_proxy_prefix
+
+    # ── CLI 模式检测 ──
+    if len(sys.argv) >= 2 and sys.argv[1] == "cli":
+        cli_main(sys.argv[2:])
+        return
 
     # ── 解析命令行参数 ──
     DEFAULT_PORT = 8888
@@ -3431,6 +3988,7 @@ def main():
             print("  -p, --port <N>       指定端口号 (默认 8888，被占用则自动递增)")
             print("  -n, --no-browser     不自动打开浏览器")
             print("  -s, --settings       打开 TUI 设置面板")
+            print("  cli <子命令>         命令行模式（如 cli list-platforms, cli health-check）")
             print("  -h, --help           显示帮助信息")
             return
         else:
