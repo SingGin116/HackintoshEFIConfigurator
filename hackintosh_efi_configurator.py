@@ -20,6 +20,7 @@ import traceback
 import socket
 import zipfile
 import re
+import shlex
 import hashlib
 import struct
 import random
@@ -3563,32 +3564,122 @@ def _apply_settings(settings: dict):
         _gh_proxy_prefix = GH_PROXY_NODES[node_name]
 
 # ─────────────────────────────────────────────
-#  CLI 命令行模式
+#  CLI 交互式终端
 # ─────────────────────────────────────────────
 
-def _cli_help():
-    print("""Hackintosh EFI Configurator - CLI 模式
-用法: python hackintosh_efi_configurator.py cli <子命令> [选项]
+_CLI_VERSION = "Hackintosh EFI Configurator v2.0"
 
-子命令:
-  list-platforms       列出所有可用平台预设
-  apply-platform       应用平台预设到 config.plist
-  health-check         运行健康检查
-  sanitize             生成脱敏 config.plist
-  list-kexts           列出已安装 Kext
-  check-updates        检查 Kext 更新
-  list-disks           列出磁盘和 EFI 分区
-  mount-efi            挂载 EFI 分区
-  unmount-efi          卸载 EFI 分区
-  version              显示版本信息
+# 命令别名映射
+_CLI_ALIASES = {
+    "lp": "list-platforms", "use": "apply-platform", "hc": "health-check",
+    "lk": "list-kexts", "cu": "check-updates", "ld": "list-disks",
+    "st": "status", "ver": "version", "cls": "clear",
+    "quit": "exit", "q": "exit", "?": "help",
+}
 
-示例:
-  python hackintosh_efi_configurator.py cli list-platforms
-  python hackintosh_efi_configurator.py cli apply-platform --platform desktop_intel_12_13
-  python hackintosh_efi_configurator.py cli health-check
-  python hackintosh_efi_configurator.py cli sanitize --output sanitized_config.plist
-  python hackintosh_efi_configurator.py cli list-disks
-  python hackintosh_efi_configurator.py cli mount-efi --device /dev/disk0s1
+# 命令详情（用于 help <command>）
+_CLI_HELP_DETAIL = {
+    "list-platforms":  ("列出所有可用平台预设", "list-platforms", "显示所有支持的平台预设，包括 Key、名称、SMBIOS 和推荐 Kexts。"),
+    "apply-platform":  ("应用平台预设到 config.plist", "apply-platform --platform <key> [--config <path>]", "将指定平台的 SMBIOS、Kernel/Booter Quirks、boot-args 写入 config.plist。\n  不指定 --config 时自动查找工作目录下的 config.plist。"),
+    "health-check":    ("运行健康检查", "health-check", "检查 config.plist 完整性、SMBIOS 有效性、Kext 依赖链等。"),
+    "sanitize":        ("生成脱敏 config.plist", "sanitize [--config <path>] [--output <path>]", "替换 Serial/MLB/UUID/ROM 为占位符，生成可安全分享的副本。\n  默认输出到 config_sanitized.plist。"),
+    "list-kexts":      ("列出已安装 Kext", "list-kexts", "扫描 Kexts 目录，显示每个 Kext 的名称和版本号。"),
+    "check-updates":   ("检查 Kext 更新", "check-updates", "对比已安装 Kext 版本与 GitHub Releases 最新版本，显示可更新的 Kext。"),
+    "list-disks":      ("列出磁盘和 EFI 分区", "list-disks", "跨平台磁盘扫描：macOS(diskutil)、Linux(lsblk)、Windows(Get-Partition)。"),
+    "mount-efi":       ("挂载 EFI 分区", "mount-efi --device <path> [--mount-point <path>]", "挂载指定 EFI 分区。macOS 用 diskutil，Linux 用 mount，Windows 需卷 GUID。"),
+    "unmount-efi":     ("卸载 EFI 分区", "unmount-efi [--mount-point <path>]", "卸载已挂载的 EFI 分区。默认 macOS=/Volumes/EFI, Linux=/mnt/efi。"),
+    "status":          ("显示当前状态", "status", "显示工作目录、config.plist 路径、已安装 Kext/SSDT/Driver 数量、OpenCore 状态。"),
+    "version":         ("显示版本信息", "version", "显示工具版本、Python 版本、运行平台和工作目录。"),
+    "web":             ("启动 Web 服务器", "web", "退出终端并启动 Web GUI 服务器，自动打开浏览器。"),
+    "clear":           ("清屏", "clear", "清除终端屏幕上的所有输出。"),
+    "help":            ("显示帮助", "help [命令名]", "不带参数显示所有命令列表，带参数显示指定命令的详细用法。"),
+    "exit":            ("退出终端", "exit", "退出交互式终端。也可用 quit 或 q。"),
+}
+
+
+def _cli_banner():
+    """显示欢迎横幅。"""
+    # Windows 下启用 ANSI 颜色
+    if sys.platform == "win32":
+        os.system("")
+    print()
+    print("  ╔══════════════════════════════════════════════╗")
+    print("  ║     Hackintosh EFI Configurator - 终端      ║")
+    print("  ╚══════════════════════════════════════════════╝")
+    print()
+    print(f"  版本: {_CLI_VERSION}")
+    print(f"  Python {sys.version.split()[0]}  |  平台: {sys.platform}")
+    print(f"  工作目录: {BASE_DIR}")
+    print(f"  ───────────────────────────────────────────────")
+    print(f"  输入 'help' 查看命令列表, 'exit' 退出, Tab 补全")
+    print()
+
+
+def _cli_status():
+    """显示当前状态。"""
+    print(f"  ┌─────────────────────────────────────────┐")
+    print(f"  │ 📁 工作目录:  {str(BASE_DIR):<26}│")
+    configs = list(EFI_DIR.rglob("config.plist"))
+    cfg_str = str(configs[0].name) if configs else "未找到"
+    print(f"  │ 📄 Config:    {cfg_str:<26}│")
+    kexts = list_kexts_in_dir(KEXT_DIR)
+    print(f"  │ 📦 Kexts:     {str(len(kexts)) + ' 个已安装':<26}│")
+    acpis = list(ACPI_DIR.glob("*.aml")) if ACPI_DIR.exists() else []
+    print(f"  │ 📋 SSDTs:     {str(len(acpis)) + ' 个已安装':<26}│")
+    drvs = list(TOOLS_DIR.glob("*.efi")) if TOOLS_DIR.exists() else []
+    print(f"  │ 🔌 Drivers:   {str(len(drvs)) + ' 个已安装':<26}│")
+    oc_file = OC_DIR / "OpenCore.efi" if OC_DIR.exists() else None
+    oc_str = "已安装" if oc_file and oc_file.exists() else "未安装"
+    print(f"  │ 🔧 OpenCore:  {oc_str:<26}│")
+    print(f"  └─────────────────────────────────────────┘")
+
+
+def _cli_help(cmd=None):
+    """显示帮助。"""
+    if cmd:
+        cmd = _CLI_ALIASES.get(cmd, cmd)
+        if cmd in _CLI_HELP_DETAIL:
+            desc, usage, detail = _CLI_HELP_DETAIL[cmd]
+            print()
+            print(f"  \033[1m{cmd}\033[0m")
+            print(f"  {'─' * 45}")
+            print(f"  说明: {desc}")
+            print(f"  用法: {usage}")
+            print(f"  详情: {detail}")
+            print()
+        else:
+            print(f"  ❌ 未知命令: {cmd}")
+            print(f"  输入 'help' 查看所有可用命令")
+    else:
+        print("""
+  ┌── 平台与配置 ────────────────────────────────┐
+  │  list-platforms [lp]    列出所有平台预设
+  │  apply-platform [use]   应用平台预设 (--platform <key>)
+  │  health-check   [hc]    运行健康检查
+  │  sanitize               生成脱敏 config (--output <path>)
+  │  status         [st]    显示当前状态
+  │
+  ├── Kext 管理 ────────────────────────────────┤
+  │  list-kexts    [lk]     列出已安装 Kext
+  │  check-updates [cu]     检查 Kext 更新
+  │
+  ├── 磁盘与 EFI ───────────────────────────────┤
+  │  list-disks    [ld]     列出磁盘和 EFI 分区
+  │  mount-efi              挂载 EFI 分区 (--device <path>)
+  │  unmount-efi            卸载 EFI 分区 (--mount-point <path>)
+  │
+  ├── 终端控制 ─────────────────────────────────┤
+  │  help [命令]            显示帮助
+  │  clear  [cls]           清屏
+  │  web                    启动 Web 服务器
+  │  version [ver]          显示版本信息
+  │  exit   [quit/q]        退出终端
+  │
+  ├── 其他 ─────────────────────────────────────┤
+  │  !<shell命令>           执行系统 Shell 命令
+  └─────────────────────────────────────────────┘
+
+  提示: Tab 补全命令 | ↑↓ 浏览历史 | help <命令> 查看详细用法
 """)
 
 def _cli_list_platforms():
@@ -3880,43 +3971,38 @@ def _cli_unmount_efi(mount_point=None):
     except Exception as e:
         print(f"  ❌ {e}")
 
-def cli_main(args):
-    """CLI 命令行模式入口。"""
-    # 加载设置
-    cfg = _load_settings_file()
-    _apply_settings(cfg)
-    if cfg.get("download_path"):
-        dl = Path(cfg["download_path"]).resolve()
-        if dl.exists() and dl.is_dir():
-            global BASE_DIR, KEXT_DIR, EFI_DIR, ACPI_DIR, TOOLS_DIR, MACOS_DIR, OC_DIR, LOG_FILE
-            BASE_DIR  = dl
-            KEXT_DIR  = BASE_DIR / "Kexts"
-            EFI_DIR   = BASE_DIR / "EFI"
-            ACPI_DIR  = BASE_DIR / "ACPI"
-            TOOLS_DIR = BASE_DIR / "Tools"
-            MACOS_DIR = BASE_DIR / "macOS"
-            OC_DIR    = BASE_DIR / "OpenCore"
-            LOG_FILE  = BASE_DIR / "efi_tool.log"
-            _init_dirs()
-
-    if not args:
-        _cli_help()
-        return
-
-    cmd = args[0]
-    rest = args[1:]
-
-    # 解析 --key value 参数
+def _cli_parse_args(rest):
+    """解析命令参数：支持 --key value、--key=value 和位置参数。"""
     opts = {}
     positional = []
     i = 0
     while i < len(rest):
-        if rest[i].startswith("--") and i + 1 < len(rest):
-            opts[rest[i][2:]] = rest[i + 1]
-            i += 2
+        if rest[i].startswith("--"):
+            key = rest[i][2:]
+            if "=" in key:
+                k, v = key.split("=", 1)
+                opts[k] = v
+                i += 1
+            elif i + 1 < len(rest) and not rest[i + 1].startswith("--"):
+                opts[key] = rest[i + 1]
+                i += 2
+            else:
+                opts[key] = True
+                i += 1
         else:
             positional.append(rest[i])
             i += 1
+    return opts, positional
+
+
+def _cli_dispatch(args):
+    """解析并分发一条命令，返回 'exit'/'web'/None。"""
+    if not args:
+        return None
+    cmd = args[0]
+    rest = args[1:]
+    cmd = _CLI_ALIASES.get(cmd, cmd)
+    opts, positional = _cli_parse_args(rest)
 
     if cmd == "list-platforms":
         _cli_list_platforms()
@@ -3936,22 +4022,131 @@ def cli_main(args):
         _cli_mount_efi(opts.get("device"), opts.get("mount-point"))
     elif cmd == "unmount-efi":
         _cli_unmount_efi(opts.get("mount-point"))
+    elif cmd == "status":
+        _cli_status()
     elif cmd == "version":
-        print("Hackintosh EFI Configurator v2.0 (CLI)")
-        print(f"Python {sys.version}")
-        print(f"Platform: {sys.platform}")
-        print(f"工作目录: {BASE_DIR}")
+        print(f"  {_CLI_VERSION}")
+        print(f"  Python {sys.version.split()[0]}  |  平台: {sys.platform}")
+        print(f"  工作目录: {BASE_DIR}")
+    elif cmd == "clear":
+        os.system("cls" if sys.platform == "win32" else "clear")
+    elif cmd == "help":
+        _cli_help(positional[0] if positional else None)
+    elif cmd == "exit":
+        return "exit"
+    elif cmd == "web":
+        return "web"
     else:
-        print(f"  ❌ 未知子命令: {cmd}")
-        _cli_help()
+        print(f"  ❌ 未知命令: {cmd}")
+        print(f"  输入 'help' 查看可用命令")
+    return None
+
+
+def _cli_repl():
+    """交互式终端主循环。返回 True 表示切换到 Web 模式。"""
+    # ── readline 配置（Tab 补全 + 历史记录）──
+    histfile = BASE_DIR / ".cli_history"
+    _all_cmds = list(_CLI_HELP_DETAIL.keys()) + list(_CLI_ALIASES.keys())
+    try:
+        import readline
+        readline.set_completer_delims(" \t\n")
+        def _completer(text, state):
+            matches = [c for c in _all_cmds if c.startswith(text)]
+            return matches[state] if state < len(matches) else None
+        readline.set_completer(_completer)
+        readline.parse_and_bind("tab: complete")
+        try:
+            readline.read_history_file(str(histfile))
+        except (FileNotFoundError, OSError):
+            pass
+    except ImportError:
+        pass
+
+    _cli_banner()
+
+    while True:
+        try:
+            proj = BASE_DIR.name
+            if len(proj) > 20:
+                proj = proj[:17] + "..."
+            line = input(f"hec({proj}) > ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\n  👋 再见！")
+            break
+
+        if not line:
+            continue
+
+        # Shell 转义：!command
+        if line.startswith("!"):
+            shell_cmd = line[1:].strip()
+            if shell_cmd:
+                os.system(shell_cmd)
+            continue
+
+        # 用 shlex 解析（支持引号）
+        try:
+            args = shlex.split(line, comments=True)
+        except ValueError as e:
+            print(f"  ❌ 解析错误: {e}")
+            continue
+
+        result = _cli_dispatch(args)
+        if result == "exit":
+            print("  👋 再见！")
+            break
+        elif result == "web":
+            print("  🌐 启动 Web 服务器...")
+            return True
+
+    # 保存历史
+    try:
+        import readline
+        readline.write_history_file(str(histfile))
+    except (ImportError, Exception):
+        pass
+    return False
+
+
+def cli_main(args):
+    """CLI 交互式终端入口。
+    无参数 → 进入交互式终端；有参数 → 单次执行命令。
+    返回 True 表示用户请求切换到 Web 模式。
+    """
+    # 加载设置
+    cfg = _load_settings_file()
+    _apply_settings(cfg)
+    if cfg.get("download_path"):
+        dl = Path(cfg["download_path"]).resolve()
+        if dl.exists() and dl.is_dir():
+            global BASE_DIR, KEXT_DIR, EFI_DIR, ACPI_DIR, TOOLS_DIR, MACOS_DIR, OC_DIR, LOG_FILE
+            BASE_DIR  = dl
+            KEXT_DIR  = BASE_DIR / "Kexts"
+            EFI_DIR   = BASE_DIR / "EFI"
+            ACPI_DIR  = BASE_DIR / "ACPI"
+            TOOLS_DIR = BASE_DIR / "Tools"
+            MACOS_DIR = BASE_DIR / "macOS"
+            OC_DIR    = BASE_DIR / "OpenCore"
+            LOG_FILE  = BASE_DIR / "efi_tool.log"
+            _init_dirs()
+
+    # 有参数 → 单次执行（向后兼容）
+    if args:
+        result = _cli_dispatch(args)
+        return result == "web"
+
+    # 无参数 → 交互式终端
+    return _cli_repl()
 
 def main():
     global _gh_proxy_prefix
 
-    # ── CLI 模式检测 ──
+    # ── CLI 交互式终端检测 ──
     if len(sys.argv) >= 2 and sys.argv[1] == "cli":
-        cli_main(sys.argv[2:])
-        return
+        if cli_main(sys.argv[2:]):
+            pass  # 用户输入了 web，继续启动 Web 服务器
+        else:
+            return
 
     # ── 解析命令行参数 ──
     DEFAULT_PORT = 8888
@@ -3988,7 +4183,8 @@ def main():
             print("  -p, --port <N>       指定端口号 (默认 8888，被占用则自动递增)")
             print("  -n, --no-browser     不自动打开浏览器")
             print("  -s, --settings       打开 TUI 设置面板")
-            print("  cli <子命令>         命令行模式（如 cli list-platforms, cli health-check）")
+            print("  cli                   进入交互式终端（输入命令直接操作，无需 python 前缀）")
+            print("  cli <子命令>          单次执行命令（如 cli list-platforms, cli health-check）")
             print("  -h, --help           显示帮助信息")
             return
         else:
