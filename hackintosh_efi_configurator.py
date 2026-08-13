@@ -2561,7 +2561,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         try:
             if plat == "darwin":
                 # macOS: diskutil list
-                out = subprocess.check_output(["diskutil", "list"], text=True, encoding="utf-8", errors="ignore", timeout=15)
+                out = subprocess.check_output(["diskutil", "list"], text=True, encoding="utf-8", errors="ignore", timeout=60)
                 cur_disk = None
                 for line in out.splitlines():
                     line_s = line.strip()
@@ -2593,12 +2593,17 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 if cur_disk:
                     disks.append(cur_disk)
             elif plat == "win32":
-                # Windows: diskpart
+                # Windows: PowerShell Get-Partition
+                # 注意: PowerShell 首次启动需 5-10 秒 (.NET CLR 初始化), 即使热启动也需 1-2 秒
+                # -NonInteractive: 避免提示挂起
+                # -ErrorAction SilentlyContinue: 跳过无权限/损坏的磁盘, 不阻塞
                 out = subprocess.check_output(
-                    ["powershell", "-NoProfile", "-Command",
-                     "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
-                     "Get-Partition | Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | ConvertTo-Json -Compress"],
-                    text=True, encoding="utf-8", errors="ignore", timeout=15)
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                     "$OutputEncoding = [System.Text.Encoding]::UTF8; "
+                     "Get-Partition -ErrorAction SilentlyContinue | "
+                     "Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | "
+                     "ConvertTo-Json -Compress -Depth 3"],
+                    text=True, encoding="utf-8", errors="ignore", timeout=60)
                 import json as _json
                 parts_data = _json.loads(out) if out.strip() else []
                 if isinstance(parts_data, dict):
@@ -2631,7 +2636,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 # Linux: lsblk --json
                 out = subprocess.check_output(
                     ["lsblk", "--json", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,PARTTYPENAME"],
-                    text=True, encoding="utf-8", errors="ignore", timeout=15)
+                    text=True, encoding="utf-8", errors="ignore", timeout=60)
                 import json as _json
                 data = _json.loads(out)
                 for blk in data.get("blockdevices", []):
@@ -2653,9 +2658,18 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                         })
                     disks.append(disk)
         except FileNotFoundError:
-            return self._json(200, {"disks": [], "error": "未找到磁盘管理工具（diskutil/lsblk/diskpart）"})
+            return self._json(200, {"disks": [], "error": "未找到磁盘管理工具（macOS:diskutil / Linux:lsblk / Windows:powershell）"})
+        except subprocess.TimeoutExpired:
+            tip = ""
+            if plat == "win32":
+                tip = "Windows 上 PowerShell 首次启动需 5-10 秒，且 Get-Partition 扫描磁盘慢。可稍后重试，或手动以管理员身份运行 PowerShell 测试速度。"
+            elif plat == "darwin":
+                tip = "macOS 上 diskutil 偶尔因系统卡顿超时，可稍后重试。"
+            else:
+                tip = "Linux 上 lsblk 超时极罕见，可尝试 sudo 或重试。"
+            return self._json(200, {"disks": [], "error": "扫描超时（已等待 60 秒）", "tip": tip, "platform": plat})
         except Exception as e:
-            return self._json(200, {"disks": [], "error": str(e)})
+            return self._json(200, {"disks": [], "error": str(e), "platform": plat})
         return self._json(200, {"disks": disks, "platform": plat})
 
     def _api_efi_mount(self, body):
@@ -3887,29 +3901,33 @@ def _cli_list_disks():
     print(f"  {'=' * 60}")
     try:
         if plat == "darwin":
-            out = subprocess.check_output(["diskutil", "list"], text=True, encoding="utf-8", errors="ignore", timeout=15)
+            out = subprocess.check_output(["diskutil", "list"], text=True, encoding="utf-8", errors="ignore", timeout=60)
             print(out)
             # 高亮 EFI 分区
             for line in out.splitlines():
                 if "EFI" in line and "disk" in line:
                     print(f"  >>> EFI 分区: {line.strip()}")
         elif plat.startswith("linux"):
-            out = subprocess.check_output(["lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,PARTTYPENAME"], text=True, encoding="utf-8", errors="ignore", timeout=15)
+            out = subprocess.check_output(["lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,PARTTYPENAME"], text=True, encoding="utf-8", errors="ignore", timeout=60)
             print(out)
             for line in out.splitlines():
                 if "EFI" in line.upper():
                     print(f"  >>> EFI 分区: {line.strip()}")
         elif plat == "win32":
             out = subprocess.check_output(
-                ["powershell", "-NoProfile", "-Command",
-                 "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
-                 "Get-Partition | Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | Format-Table -AutoSize"],
-                text=True, encoding="utf-8", errors="ignore", timeout=15)
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "$OutputEncoding = [System.Text.Encoding]::UTF8; "
+                 "Get-Partition -ErrorAction SilentlyContinue | "
+                 "Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | "
+                 "Format-Table -AutoSize"],
+                text=True, encoding="utf-8", errors="ignore", timeout=60)
             print(out)
             print("  💡 Windows 下 EFI 分区 GptType 为 c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
             print("  💡 使用 mountvol 查看卷 GUID: mountvol")
     except FileNotFoundError:
         print("  ❌ 未找到磁盘管理工具")
+    except subprocess.TimeoutExpired:
+        print("  ❌ 扫描超时（已等待 60 秒）。Windows 首次启动 PowerShell 较慢，可稍后重试。")
     except Exception as e:
         print(f"  ❌ {e}")
 

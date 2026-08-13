@@ -2113,13 +2113,28 @@ async function qsApplyConfig(){
 // ── EFI 分区挂载助手 ───────────────────────────
 async function loadEfiDisks(){
   const el=$("efi-disks-result");
-  el.innerHTML='<p style="font-size:.82rem;color:var(--text3)">⏳ 正在扫描磁盘…</p>';
-  const r=await api("GET","/api/efi/disks");
-  if(r.error){el.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
-  if(!r.disks||r.disks.length===0){
-    el.innerHTML=`<p style="color:var(--warn-text)">⚠️ ${r.error||'未检测到磁盘'}</p>`;
-    return;
+  // 注意:Windows 上 PowerShell 首次扫描需 5-15 秒
+  const isWin=navigator.platform.toLowerCase().includes('win');
+  const waitingHint=isWin?'⏳ 正在扫描磁盘…<br><span style="font-size:.7rem;color:var(--text3)">首次扫描可能需要 5-15 秒（PowerShell 冷启动）</span>':'⏳ 正在扫描磁盘…';
+  el.innerHTML=`<p style="font-size:.82rem;color:var(--text3)">${waitingHint}</p>`;
+  try{
+    const r=await api("GET","/api/efi/disks");
+    if(r.error){
+      const tip=r.tip?`<br><span style="font-size:.74rem">${escapeHtml(r.tip)}</span>`:'';
+      el.innerHTML=`<div style="color:var(--danger);font-size:.85rem">❌ ${escapeHtml(r.error)}${tip}</div>`;
+      return;
+    }
+    if(!r.disks||r.disks.length===0){
+      const tip=r.tip?`<br><span style="font-size:.74rem">${escapeHtml(r.tip)}</span>`:'';
+      el.innerHTML=`<div style="color:var(--warn-text);font-size:.85rem">⚠️ ${escapeHtml(r.error||'未检测到磁盘')}${tip}</div>`;
+      return;
+    }
+  _renderEfiDisks(el,r);
+  }catch(e){
+    el.innerHTML=`<div style="color:var(--danger);font-size:.85rem">❌ 请求失败: ${escapeHtml(String(e))}</div>`;
   }
+}
+function _renderEfiDisks(el,r){
   const plat=r.platform||'';
   let h=`<p style="font-size:.78rem;color:var(--text3);margin-bottom:8px">平台: ${escapeHtml(plat)} | 检测到 ${r.disks.length} 个磁盘</p>`;
   for(const disk of r.disks){
