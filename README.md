@@ -6,15 +6,15 @@
 
 | 模块 | 说明 |
 |------|------|
-| 🧙 平台向导 | 选择硬件平台，自动匹配 SMBIOS / Boot Args / Drivers |
+| 🧙 平台向导 | 选择硬件平台，自动匹配 SMBIOS / Boot Args / Drivers（13 套预设覆盖全代际） |
 | 📁 EFI 结构 | 可视化创建和浏览 EFI 分区目录结构 |
 | 🔧 OpenCore | 从 GitHub 下载、安装 OpenCore .efi 引导文件 |
 | 📦 Kext | 搜索、下载、部署内核扩展（含 GitHub 直链加速） |
-| 📋 ACPI / SSDT | 预编译 SSDT 下载与管理 |
+| 📋 ACPI / SSDT | 预编译 SSDT 下载与管理（优先使用 OC Release 本地副本） |
 | 🔌 Drivers | 一键应用 OC 驱动配置 |
 | 🖥️ SMBIOS | 机型信息配置与序列号生成 |
 | 🚀 Boot Args | 引导参数管理与快速切换 |
-| 💿 macOS 镜像 | 在线下载 macOS Recovery 镜像（断点续传 + 冷却机制） |
+| 💿 macOS 镜像 | 在线下载 macOS Recovery 镜像（含 macOS Tahoe 26，断点续传 + 冷却机制） |
 | ✏️ EFI 编辑器 | 类 OCAT 风格的 plist 编辑器（独立页面，支持外部文件夹） |
 | 📂 项目管理 | 多 EFI 配置项目创建 / 切换 / 克隆 / 重命名 / 删除 |
 | 💾 备份 / 恢复 | 一键打包 EFI + Kexts + ACPI 为 ZIP 备份，支持恢复前自动快照 |
@@ -22,6 +22,14 @@
 | 📤 导出 / 📥 导入 | EFI 配置导出为 ZIP 分享 / base64 上传导入 |
 | 🔍 硬件检测 | 自动识别 CPU / GPU / 网卡 / 声卡，推荐 Kext 与 SSDT |
 | ⚙️ TUI 设置面板 | 终端全屏设置面板 (`--settings`)，调整 GitHub 加速 / 端口 / 路径 |
+| 💿 EFI 挂载助手 | 跨平台 EFI 分区挂载 / 卸载（Windows diskpart + ACL 授权） |
+| 📂 EFI 文件浏览器 | 内置文件管理器，浏览 / 编辑 / 上传 / 下载 / 删除 EFI 分区文件 |
+| 🎨 GPU 属性生成器 | Intel 核显 + 独立显卡 DeviceProperties 一键生成 |
+| 🔒 配置脱敏 | 自动替换 Serial / MLB / UUID / ROM 及 NVRAM 敏感变量 |
+| 📊 Config Diff | 对比两个备份 ZIP 的 config.plist，递归差异高亮 |
+| 🔄 Kext 更新检查 | 读取 Info.plist 版本号对比 GitHub Releases 最新版 |
+| 🚀 快速启动向导 | 5 步串联：硬件检测→平台选择→OC 下载→Kext/SSDT 下载→应用配置 |
+| 💻 CLI 终端 | 交互式命令行 REPL（`hec(project)>`），支持命令别名 + 系统命令 |
 | 📋 日志 | 实时操作日志 + SSE 推送 |
 | 🌟 鸣谢 | 贡献者列表 |
 
@@ -65,6 +73,9 @@ python hackintosh_efi_configurator.py --no-browser
 # TUI 设置面板 (终端全屏)
 python hackintosh_efi_configurator.py --settings
 
+# CLI 交互式终端
+python hackintosh_efi_configurator.py --cli
+
 # 查看帮助
 python hackintosh_efi_configurator.py --help
 ```
@@ -107,6 +118,35 @@ HackintoshEFI/          # 工具自动生成的工作目录
 
 所有设置保存到 `HackintoshEFI/settings.json`，下次启动自动生效。
 
+## 💻 CLI 交互式终端
+
+无参数启动即进入交互式终端（`hec(project)>`），也可以用 `--cli` 显式指定：
+
+```bash
+python hackintosh_efi_configurator.py
+# 或
+python hackintosh_efi_configurator.py --cli
+```
+
+| 命令 | 别名 | 说明 |
+|------|------|------|
+| `list-platforms` | `lp` | 列出所有平台预设 |
+| `apply-platform --platform <key>` | `use` | 应用平台预设 |
+| `health-check` | `hc` | 运行健康检查 |
+| `sanitize --output <path>` | — | 生成脱敏 config |
+| `status` | `st` | 显示当前状态 |
+| `list-kexts` | `lk` | 列出已安装 Kext |
+| `check-updates` | `cu` | 检查 Kext 更新 |
+| `list-disks` | `ld` | 列出磁盘和 EFI 分区 |
+| `mount-efi --device <path>` | — | 挂载 EFI 分区 |
+| `unmount-efi --mount-point <path>` | — | 卸载 EFI 分区 |
+| `web` | — | 切换到 Web 服务器模式 |
+| `version` | `ver` | 显示版本信息 |
+| `clear` | `cls` | 清屏 |
+| `help [命令]` | — | 显示帮助 / 命令详情 |
+| `!<shell命令>` | — | 执行系统 Shell 命令 |
+| `exit` | `quit`/`q` | 退出终端 |
+
 ## 🆕 新增功能详解
 
 ### 📂 项目管理
@@ -140,6 +180,91 @@ HackintoshEFI/          # 工具自动生成的工作目录
 - **导出**：将当前 EFI 配置（含 Kexts、ACPI）打包为 ZIP，方便分享或迁移
 - **导入**：上传 ZIP 文件（base64 编码分块传输），自动解压部署
 
+### 💿 EFI 挂载助手
+
+跨平台 EFI 系统分区挂载 / 卸载，无需第三方工具：
+
+| 平台 | 挂载方式 | 卸载方式 |
+|------|---------|---------|
+| Windows | diskpart 精确选择 disk/partition 分配盘符 + icacls 自动授权 | diskpart remove letter + 验证 |
+| macOS | diskutil mount | diskutil unmount |
+| Linux | mount / umount | umount |
+
+- 挂载后自动取得 ACL 权限（Windows: 先 icacls 后 takeown）
+- 卸载后主动验证盘符是否真正移除，避免静默失败误报
+- Windows 首次磁盘扫描可能需要 5-15 秒（PowerShell 冷启动）
+
+### 📂 EFI 文件浏览器
+
+挂载 EFI 分区后，内置文件浏览器替代 Windows 资源管理器（后者对 EFI 分区有额外渲染保护）：
+
+- **浏览**：面包屑导航 + 目录 / 文件列表
+- **编辑**：在线编辑文本文件（plist / .txt 等）
+- **上传**：拖拽文件上传（base64 分块传输，避免栈溢出）
+- **下载**：浏览器下载 EFI 分区内的文件
+- **删除 / 重命名 / 新建目录**：完整的文件操作
+- 路径安全校验：阻止 `..` 路径穿越，限制在挂载点内
+
+### 🎨 GPU DeviceProperties 生成器
+
+一键为 Intel 核显和独立显卡生成 DeviceProperties 配置：
+
+| GPU 类型 | 支持范围 |
+|---------|---------|
+| Intel 核显 | 9 套预设（Skylake ~ Alder Lake，含桌面 / 笔记本） |
+| 独立显卡 | AMD / NVIDIA 主流型号（8+1 条） |
+
+通过 API `/api/gpu/catalog` 查询目录，`POST /api/gpu/properties` 生成属性，直接写入 config.plist。
+
+### 🔒 配置脱敏
+
+一键生成脱敏 config.plist，安全分享配置文件：
+
+- 自动替换 `SerialNumber` / `MLB` / `SystemUUID` / `ROM`
+- 清理 NVRAM 中的敏感变量（`csr-active-config` / `prev-lang:kbd` 等）
+- API: `POST /api/config/sanitize`
+
+### 📊 Config Diff
+
+对比两个备份 ZIP 中的 config.plist，递归差异高亮：
+
+- 支持嵌套 dict / list 深度对比
+- 新增 / 删除 / 修改节点分别标注
+- API: `GET /api/config/diff?backup1=<name>&backup2=<name>`
+
+### 🔄 Kext 更新检查
+
+读取已安装 Kext 的 `Info.plist` 版本号，对比 GitHub Releases 最新版：
+
+- 批量检查所有已安装 Kext
+- 显示当前版本 / 最新版本 / 是否需要更新
+- API: `/api/kext/check-updates`
+
+### 🚀 快速启动向导
+
+5 步串联引导新用户完成首次配置：
+
+1. **硬件检测** → 自动识别 CPU / GPU / 网卡 / 声卡
+2. **平台选择** → 根据硬件推荐合适平台预设
+3. **OpenCore 下载** → 从 GitHub 下载最新 OC
+4. **Kext / SSDT 下载** → 自动下载推荐组件
+5. **应用配置** → 一键写入 config.plist
+
+### ✅ 健康检查面板
+
+Overview 页面自动验证 EFI 配置合规性：
+
+| 检查项 | 级别 | 说明 |
+|--------|------|------|
+| 必装 Kext | error | Lilu / VirtualSMC / WhateverGreen 是否存在 |
+| Kext 依赖链 | warn | 检查 Kext 之间的依赖关系是否完整 |
+| ACPI | warn | ACPI Add 列表是否非空 |
+| SMBIOS | warn | 机型 / 序列号 / 主板序列号是否完整 |
+| UEFI Drivers | warn | Drivers 列表是否非空 |
+| boot-args | info | 是否包含 `-v`（verbose 模式建议） |
+
+每个 issue 带导航目标，点击直接跳转到对应 Tab 修复。
+
 ### 🔍 硬件检测
 
 自动识别当前硬件并推荐配置：
@@ -151,18 +276,19 @@ HackintoshEFI/          # 工具自动生成的工作目录
 | 网卡 | Windows: `Win32_NetworkAdapter`（自动过滤虚拟网卡）/ Linux: `lspci` |
 | 声卡 | Windows: `Win32_SoundDevice` / Linux: `lspci` |
 
-**智能推荐**：根据 CPU 代际自动推荐对应 Kext 与 SSDT：
+**智能推荐**：根据 CPU 代际自动推荐对应 Kext 与 SSDT（13 套预设覆盖 Intel 4-14 代桌面 / 笔记本 + AMD 全系列）：
+- Intel 4-5 代 → Haswell/Broadwell 方案
 - Intel 6-7 代 → Skylake/KabyLake 方案
 - Intel 8-9 代 → CoffeeLake 方案（含 SSDT-PMC）
-- Intel 10-11 代 → CometLake 方案（含 SSDT-AWAC）
-- Intel 12-14 代 → AlderLake 方案（含 SSDT-CPUR 大小核支持）
-- AMD → AMD 专用方案（含 SSDT-CPUR）
+- Intel 10-11 代 → CometLake/IceLake 方案（含 SSDT-AWAC）
+- Intel 12-14 代 → AlderLake/RaptorLake 方案（含 SSDT-CPUR 大小核支持）
+- AMD Ryzen → AMD 专用方案（含 SSDT-CPUR）
 
 > **注意**：Windows 硬件检测使用 PowerShell `Get-CimInstance` 替代已弃用的 `wmic`，并通过 UTF-8 编码输出确保中文正常显示。
 
 ### 💿 macOS 镜像下载冷却
 
-为避免频繁请求导致下载失败，新增冷却机制：
+支持下载 macOS Recovery 镜像（含最新 macOS Tahoe 26），为避免频繁请求导致下载失败，新增冷却机制：
 - 同一下载任务**进行中**时，重复请求返回 `429`（并发拦截）
 - 下载完成后 **60 秒冷却期**内再次请求返回 `429` + 剩余冷却秒数
 

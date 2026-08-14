@@ -5,7 +5,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>🍎 Hackintosh EFI Configurator v1</title>
+<title>🍎 Hackintosh EFI Configurator v2</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 /* ── 颜色变量（深色默认） ── */
@@ -147,7 +147,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
   <span style="font-size:1.4rem">🍎</span>
   <h1>Hackintosh EFI Configurator</h1>
   <span class="bg">OpenCore</span>
-  <span class="bv">v1.0</span>
+  <span class="bv">v2.0</span>
   <button id="theme-btn" onclick="toggleTheme()">🌙 深色</button>
 </header>
 
