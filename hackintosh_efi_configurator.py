@@ -2720,7 +2720,18 @@ assign letter={drive_letter}
 exit
 """.format(disk_num=disk_num, part_num=part_num, drive_letter=drive_letter)
                 subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
-                return self._json(200, {"message": f"已挂载 EFI 分区到 {drive_letter}", "mount_point": drive_letter})
+                # EFI 系统分区默认 ACL 拒绝普通用户访问，取得所有权并授权当前用户
+                try:
+                    subprocess.run(["takeown", "/F", drive_letter + "\\", "/R", "/D", "Y"], check=True, timeout=30)
+                    subprocess.run(["icacls", drive_letter + "\\", "/grant", f"{os.getlogin()}:F", "/T", "/C"], check=True, timeout=30)
+                except Exception as e:
+                    # 授权失败不影响挂载结果，但返回警告
+                    return self._json(200, {
+                        "message": f"已挂载 EFI 分区到 {drive_letter}，但权限调整失败: {e}",
+                        "mount_point": drive_letter,
+                        "warning": str(e)
+                    })
+                return self._json(200, {"message": f"已挂载 EFI 分区到 {drive_letter} 并已授予当前用户权限", "mount_point": drive_letter})
             else:
                 return self._json(400, {"error": f"不支持的平台: {plat}"})
         except subprocess.CalledProcessError as e:
@@ -4002,7 +4013,12 @@ assign letter={mount_point}
 exit
 """
             subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
-            print(f"  ✅ 已挂载 {device} → {mount_point}")
+            try:
+                subprocess.run(["takeown", "/F", mount_point + "\\", "/R", "/D", "Y"], check=True, timeout=30)
+                subprocess.run(["icacls", mount_point + "\\", "/grant", f"{os.getlogin()}:F", "/T", "/C"], check=True, timeout=30)
+                print(f"  ✅ 已挂载 {device} → {mount_point}，并已授权当前用户")
+            except Exception as e:
+                print(f"  ⚠️  已挂载 {device} → {mount_point}，但权限调整失败: {e}")
 
         else:
             print(f"  ❌ 不支持的平台: {plat}")

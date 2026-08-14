@@ -2174,7 +2174,7 @@ function _renderEfiDisks(el,r){
   // 平台提示
   if(plat==='win32'){
     h+=`<div style="margin-top:8px;padding:10px;background:var(--warn-bg);border-radius:8px;font-size:.76rem;color:var(--warn-text)">
-      💡 Windows 提示：EFI 分区默认不分配盘符。挂载后可通过资源管理器访问。需要管理员权限，后端使用 diskpart 精确选择 disk/partition 分配盘符。
+      💡 Windows 提示：EFI 分区默认不分配盘符。挂载后通过 takeown + icacls 取得当前用户访问权限，之后即可在资源管理器中打开。
     </div>`;
   }else if(plat==='darwin'){
     h+=`<div style="margin-top:8px;padding:10px;background:var(--info-bg);border-radius:8px;font-size:.76rem;color:var(--info-text)">
