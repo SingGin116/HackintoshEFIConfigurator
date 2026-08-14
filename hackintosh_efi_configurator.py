@@ -2720,16 +2720,26 @@ assign letter={drive_letter}
 exit
 """.format(disk_num=disk_num, part_num=part_num, drive_letter=drive_letter)
                 subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
-                # EFI 系统分区默认 ACL 拒绝普通用户访问，取得所有权并授权当前用户
+                # EFI 系统分区默认 ACL 拒绝普通用户访问，尝试直接授权当前用户
+                path = drive_letter + "\\"
+                user = os.environ.get("USERNAME") or os.environ.get("USER") or os.getlogin()
+                auth_errors = []
                 try:
-                    subprocess.run(["takeown", "/F", drive_letter + "\\", "/R", "/D", "Y"], check=True, timeout=30)
-                    subprocess.run(["icacls", drive_letter + "\\", "/grant", f"{os.getlogin()}:F", "/T", "/C"], check=True, timeout=30)
-                except Exception as e:
-                    # 授权失败不影响挂载结果，但返回警告
+                    subprocess.run(["icacls", path, "/grant", f"{user}:F", "/T", "/C"], check=True, timeout=30, capture_output=True)
+                except subprocess.CalledProcessError as e:
+                    auth_errors.append(f"icacls: {e.stderr.strip() if e.stderr else e.returncode}")
+                    # icacls 失败后尝试 takeown 再授
+                    try:
+                        subprocess.run(["takeown", "/F", path, "/R", "/D", "Y"], check=True, timeout=30, capture_output=True)
+                        subprocess.run(["icacls", path, "/grant", f"{user}:F", "/T", "/C"], check=True, timeout=30, capture_output=True)
+                        auth_errors.clear()
+                    except subprocess.CalledProcessError as e2:
+                        auth_errors.append(f"takeown: {e2.stderr.strip() if e2.stderr else e2.returncode}")
+                if auth_errors:
                     return self._json(200, {
-                        "message": f"已挂载 EFI 分区到 {drive_letter}，但权限调整失败: {e}",
+                        "message": f"已挂载 EFI 分区到 {drive_letter}，但权限调整失败: {'; '.join(auth_errors)}",
                         "mount_point": drive_letter,
-                        "warning": str(e)
+                        "warning": "; ".join(auth_errors)
                     })
                 return self._json(200, {"message": f"已挂载 EFI 分区到 {drive_letter} 并已授予当前用户权限", "mount_point": drive_letter})
             else:
@@ -4013,12 +4023,23 @@ assign letter={mount_point}
 exit
 """
             subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
+            path = mount_point + "\\"
+            user = os.environ.get("USERNAME") or os.environ.get("USER") or os.getlogin()
+            auth_errors = []
             try:
-                subprocess.run(["takeown", "/F", mount_point + "\\", "/R", "/D", "Y"], check=True, timeout=30)
-                subprocess.run(["icacls", mount_point + "\\", "/grant", f"{os.getlogin()}:F", "/T", "/C"], check=True, timeout=30)
+                subprocess.run(["icacls", path, "/grant", f"{user}:F", "/T", "/C"], check=True, timeout=30, capture_output=True)
+            except subprocess.CalledProcessError as e:
+                auth_errors.append(f"icacls: {e.stderr.strip() if e.stderr else e.returncode}")
+                try:
+                    subprocess.run(["takeown", "/F", path, "/R", "/D", "Y"], check=True, timeout=30, capture_output=True)
+                    subprocess.run(["icacls", path, "/grant", f"{user}:F", "/T", "/C"], check=True, timeout=30, capture_output=True)
+                    auth_errors.clear()
+                except subprocess.CalledProcessError as e2:
+                    auth_errors.append(f"takeown: {e2.stderr.strip() if e2.stderr else e2.returncode}")
+            if auth_errors:
+                print(f"  ⚠️  已挂载 {device} → {mount_point}，但权限调整失败: {'; '.join(auth_errors)}")
+            else:
                 print(f"  ✅ 已挂载 {device} → {mount_point}，并已授权当前用户")
-            except Exception as e:
-                print(f"  ⚠️  已挂载 {device} → {mount_point}，但权限调整失败: {e}")
 
         else:
             print(f"  ❌ 不支持的平台: {plat}")
