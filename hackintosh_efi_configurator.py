@@ -2593,16 +2593,23 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 if cur_disk:
                     disks.append(cur_disk)
             elif plat == "win32":
-                # Windows: PowerShell Get-Partition
+                # Windows: PowerShell Get-Partition + Get-Volume
                 # 注意: PowerShell 首次启动需 5-10 秒 (.NET CLR 初始化), 即使热启动也需 1-2 秒
                 # -NonInteractive: 避免提示挂起
                 # -ErrorAction SilentlyContinue: 跳过无权限/损坏的磁盘, 不阻塞
+                # 同时查询每个分区的卷 GUID (VolumePath), 供 mountvol 使用
                 out = subprocess.check_output(
                     ["powershell", "-NoProfile", "-NonInteractive", "-Command",
                      "$OutputEncoding = [System.Text.Encoding]::UTF8; "
-                     "Get-Partition -ErrorAction SilentlyContinue | "
-                     "Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | "
-                     "ConvertTo-Json -Compress -Depth 3"],
+                     "Get-Partition -ErrorAction SilentlyContinue | ForEach-Object { "
+                     "  $p = $_; "
+                     "  $v = Get-Volume -Partition $p -ErrorAction SilentlyContinue; "
+                     "  $vp = if ($v) { $v.Path } else { '' }; "
+                     "  [PSCustomObject]@{"
+                     "    DiskNumber=$p.DiskNumber;PartitionNumber=$p.PartitionNumber;Size=$p.Size;"
+                     "    Type=$p.Type;GptType=$p.GptType;DriveLetter=$p.DriveLetter;VolumePath=$vp"
+                     "  }"
+                     "} | ConvertTo-Json -Compress -Depth 3"],
                     text=True, encoding="utf-8", errors="ignore", timeout=60)
                 import json as _json
                 parts_data = _json.loads(out) if out.strip() else []
@@ -2622,6 +2629,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                     else:
                         sz_str = "N/A"
                     dl = p.get("DriveLetter", "")
+                    vp = p.get("VolumePath", "") or ""
                     disk_map[dn]["partitions"].append({
                         "index": str(p.get("PartitionNumber", 0)),
                         "name": ptype or "Partition",
@@ -2630,6 +2638,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                         "device": f"\\\\.\\PHYSICALDRIVE{dn} Part{p.get('PartitionNumber',0)}",
                         "is_efi": is_efi,
                         "drive_letter": dl if dl else "",
+                        "volume_id": vp,
                     })
                 disks = list(disk_map.values())
             elif plat.startswith("linux"):
@@ -3917,13 +3926,16 @@ def _cli_list_disks():
             out = subprocess.check_output(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command",
                  "$OutputEncoding = [System.Text.Encoding]::UTF8; "
-                 "Get-Partition -ErrorAction SilentlyContinue | "
-                 "Select-Object DiskNumber,PartitionNumber,Size,Type,GptType,DriveLetter | "
-                 "Format-Table -AutoSize"],
+                 "Get-Partition -ErrorAction SilentlyContinue | ForEach-Object { "
+                 "  $p = $_; "
+                 "  $v = Get-Volume -Partition $p -ErrorAction SilentlyContinue; "
+                 "  $vp = if ($v) { $v.Path } else { '' }; "
+                 "  [PSCustomObject]@{Disk=$p.DiskNumber;Part=$p.PartitionNumber;SizeGB=[math]::Round($p.Size/1GB,1);Type=$p.Type;GptType=$p.GptType;DriveLetter=$p.DriveLetter;VolumePath=$vp} "
+                 "} | Format-Table -AutoSize"],
                 text=True, encoding="utf-8", errors="ignore", timeout=60)
             print(out)
             print("  💡 Windows 下 EFI 分区 GptType 为 c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
-            print("  💡 使用 mountvol 查看卷 GUID: mountvol")
+            print("  💡 使用 'mountvol <盘符> <VolumePath>' 挂载, 例如 mountvol Z: \"\\\\?\\Volume{GUID}\\\"")
     except FileNotFoundError:
         print("  ❌ 未找到磁盘管理工具")
     except subprocess.TimeoutExpired:

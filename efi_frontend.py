@@ -2157,7 +2157,9 @@ function _renderEfiDisks(el,r){
           if(mp){
             h+=`<td><span style="font-size:.72rem;color:var(--ok-text)">已挂载: ${escapeHtml(mp)}</span> <button class="btn sm" style="padding:2px 8px;font-size:.7rem" onclick="unmountEfi('${escapeHtml(mp)}')">卸载</button></td>`;
           }else{
-            h+=`<td><button class="btn bs sm" style="padding:2px 8px;font-size:.7rem" onclick="mountEfi('${escapeHtml(p.device)}')">挂载</button></td>`;
+            // Windows 下需要传 volume_id (卷 GUID 路径), 后端用 mountvol 必须用 \\?\Volume{GUID}\
+            const vid=p.volume_id||'';
+            h+=`<td><button class="btn bs sm" style="padding:2px 8px;font-size:.7rem" onclick="mountEfi('${escapeHtml(p.device)}','${escapeHtml(vid)}')">挂载</button></td>`;
           }
         }else{
           h+='<td style="color:var(--text3)">—</td>';
@@ -2187,12 +2189,14 @@ function _renderEfiDisks(el,r){
   el.innerHTML=h;
 }
 
-async function mountEfi(device){
+async function mountEfi(device,volumeId){
   $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">⏳ 正在挂载 ${escapeHtml(device)}…</p>`;
   const body={device};
-  // Linux 需要指定挂载点
-  const plat=window._platform||'';
-  if(plat.startsWith('linux')){body.mount_point='/mnt/efi';}
+  // 检测平台 (与扫描保持一致用 navigator.platform)
+  const np=(navigator.platform||'').toLowerCase();
+  if(np.startsWith('linux')){body.mount_point='/mnt/efi';}
+  // Windows 需要 volume_id (卷 GUID 路径, 如 \\?\Volume{GUID}\), 后端 mountvol 命令格式要求
+  if(np.includes('win')&&volumeId){body.volume_id=volumeId;}
   const r=await api("POST","/api/efi/mount",body);
   if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
   $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;
