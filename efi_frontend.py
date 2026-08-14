@@ -715,6 +715,30 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     <div id="efi-disks-result" style="margin-top:8px"></div>
     <div id="efi-mount-status" style="margin-top:12px"></div>
   </div>
+  <div class="card" id="efi-fs-card" style="display:none">
+    <h2>📁 EFI 文件浏览器</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:8px">浏览挂载后的 EFI 分区内容，支持拖拽上传、在线编辑 plist、下载备份。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <button class="btn bs sm" onclick="efiFsUp()">⬆ 上一级</button>
+      <button class="btn bs sm" onclick="efiFsRefresh()">🔄 刷新</button>
+      <button class="btn bs sm" onclick="efiFsMkdir()">📁 新建文件夹</button>
+      <span id="efi-fs-crumb" style="align-self:center;font-size:.78rem;color:var(--text2)"></span>
+    </div>
+    <div id="efi-fs-drop" style="border:2px dashed var(--border);border-radius:8px;padding:14px;text-align:center;color:var(--text3);font-size:.78rem;margin-bottom:8px;cursor:pointer;transition:background .2s" onmousemove="efiFsDropHint(this,event)" ondragover="event.preventDefault();this.style.background='var(--warn-bg)'" ondragleave="this.style.background=''" ondrop="efiFsDrop(event)">
+      📤 拖拽文件到此处上传到当前目录（也可点击选择）
+    </div>
+    <input type="file" id="efi-fs-file" multiple style="display:none">
+    <div id="efi-fs-list"></div>
+    <div id="efi-fs-editor" style="display:none;margin-top:8px">
+      <div style="font-size:.8rem;margin-bottom:6px"><b id="efi-fs-editor-title"></b></div>
+      <textarea id="efi-fs-editor-text" rows="18" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:.78rem;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px" spellcheck="false"></textarea>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <button class="btn bs sm" onclick="efiFsSave()">💾 保存</button>
+        <button class="btn sm" onclick="efiFsCancel()">取消</button>
+      </div>
+    </div>
+    <div id="efi-fs-status" style="margin-top:8px"></div>
+  </div>
 </div>
 
 </main>
@@ -2197,6 +2221,10 @@ async function mountEfi(device){
   const r=await api("POST","/api/efi/mount",body);
   if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
   $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;
+  // 挂载成功后打开文件浏览器
+  efiFsReset();
+  $("efi-fs-card").style.display="block";
+  await efiFsLoad("/");
   // 重新扫描
   setTimeout(()=>loadEfiDisks(),1000);
 }
@@ -2206,8 +2234,203 @@ async function unmountEfi(mountPoint){
   const r=await api("POST","/api/efi/unmount",{mount_point:mountPoint});
   if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
   $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;
+  // 卸载后隐藏文件浏览器
+  $("efi-fs-card").style.display="none";
+  $("efi-fs-list").innerHTML="";
+  $("efi-fs-crumb").textContent="";
   // 重新扫描
   setTimeout(()=>loadEfiDisks(),1000);
+}
+
+// ── EFI 文件浏览器 ───────────────────────────
+let efiFsPath="/";
+let efiFsEditPath="";
+const EFI_TEXT_EXT=new Set(["plist","txt","md","json","xml","html","css","js","sh","bat","cmd","conf","ini","cfg","log","aml","dsl","efi","lua","lst","template"]);
+
+function efiFsReset(){
+  efiFsPath="/";
+  efiFsEditPath="";
+  $("efi-fs-editor").style.display="none";
+  $("efi-fs-status").innerHTML="";
+}
+
+function efiFsJoin(dir,name){
+  const d=dir.endsWith("/")?dir.slice(0,-1):dir;
+  return (d===""||d==="/")?("/"+name):(d+"/"+name);
+}
+function efiFsParent(path){
+  const parts=path.split("/").filter(Boolean);
+  parts.pop();
+  return "/"+parts.join("/");
+}
+function efiFsBase(path){
+  const parts=path.split("/").filter(Boolean);
+  return parts.pop()||"/";
+}
+
+async function efiFsLoad(path){
+  efiFsPath=path||"/";
+  const listEl=$("efi-fs-list");
+  listEl.innerHTML=`<p style="font-size:.8rem;color:var(--text3)">⏳ 加载目录…</p>`;
+  const r=await api("GET","/api/efi/ls?path="+encodeURIComponent(efiFsPath));
+  if(r.error||r.mounted===false){
+    listEl.innerHTML=`<p style="font-size:.8rem;color:var(--danger)">${escapeHtml(r.error||"未挂载")}</p>`;
+    return;
+  }
+  // 面包屑
+  const parts=efiFsPath.split("/").filter(Boolean);
+  let crumb=`<span class="crumb" style="cursor:pointer;color:var(--acc)" onclick="efiFsLoad('/')">🏠 根目录</span>`;
+  let acc="";
+  parts.forEach((p,i)=>{
+    acc=efiFsJoin(acc,p);
+    crumb+=` <span style="color:var(--text3)">/</span> <span class="crumb" style="cursor:pointer;color:var(--acc)" onclick="efiFsLoad('${escapeHtml(acc)}')">${escapeHtml(p)}</span>`;
+  });
+  $("efi-fs-crumb").innerHTML=crumb;
+  // 文件列表
+  if(!r.entries||!r.entries.length){
+    listEl.innerHTML=`<p style="font-size:.8rem;color:var(--text3)">（空目录）</p>`;
+    return;
+  }
+  let h=`<table class="tbl" style="width:100%"><thead><tr><th>名称</th><th style="width:90px">大小</th><th style="width:200px">操作</th></tr></thead><tbody>`;
+  r.entries.forEach(ent=>{
+    const icon=ent.is_dir?"📁":"📄";
+    const nm=escapeHtml(ent.name);
+    const full=efiFsJoin(efiFsPath,ent.name);
+    const fq=escapeHtml(full);
+    let size=ent.is_dir?"—":efiFsFmt(ent.size);
+    let ops="";
+    if(ent.is_dir){
+      ops=`<button class="btn sm" style="padding:1px 7px;font-size:.7rem" onclick="efiFsLoad('${fq}')">打开</button>`;
+    }else{
+      ops+=`<button class="btn sm" style="padding:1px 7px;font-size:.7rem" onclick="efiFsDownload('${fq}')">下载</button> `;
+      ops+=`<button class="btn sm" style="padding:1px 7px;font-size:.7rem" onclick="efiFsEdit('${fq}')">编辑</button> `;
+    }
+    ops+=`<button class="btn sm" style="padding:1px 7px;font-size:.7rem" onclick="efiFsRename('${fq}')">重命名</button> `;
+    ops+=`<button class="btn sm" style="padding:1px 7px;font-size:.7rem;color:var(--danger)" onclick="efiFsDelete('${fq}')">删除</button>`;
+    h+=`<tr><td><span style="cursor:pointer" onclick="ent.is_dir?efiFsLoad('${fq}'):efiFsEdit('${fq}')">${icon} ${nm}</span></td><td style="font-size:.72rem;color:var(--text3)">${size}</td><td>${ops}</td></tr>`;
+  });
+  h+='</tbody></table>';
+  listEl.innerHTML=h;
+}
+
+function efiFsFmt(n){
+  if(n>=1024*1024*1024)return (n/1024/1024/1024).toFixed(1)+" GB";
+  if(n>=1024*1024)return (n/1024/1024).toFixed(1)+" MB";
+  if(n>=1024)return (n/1024).toFixed(1)+" KB";
+  return n+" B";
+}
+
+async function efiFsRefresh(){await efiFsLoad(efiFsPath);}
+async function efiFsUp(){await efiFsLoad(efiFsParent(efiFsPath));}
+
+async function efiFsDownload(path){
+  const r=await api("POST","/api/efi/download",{path});
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  const bytes=Uint8Array.from(atob(r.data),c=>c.charCodeAt(0));
+  const blob=new Blob([bytes]);
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=r.name||"download";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ 已开始下载 ${escapeHtml(r.name)}</p>`;
+}
+
+async function efiFsEdit(path){
+  const r=await api("POST","/api/efi/read",{path});
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  if(r.encoding==="binary"){
+    $("efi-fs-status").innerHTML=`<p style="color:var(--warn-text)">⚠️ 二进制文件，不支持在线编辑，请下载后用本地工具修改。</p>`;
+    return;
+  }
+  efiFsEditPath=path;
+  $("efi-fs-editor-title").textContent="编辑: "+efiFsBase(path);
+  $("efi-fs-editor-text").value=r.text||"";
+  $("efi-fs-editor").style.display="block";
+  $("efi-fs-status").innerHTML="";
+}
+
+async function efiFsSave(){
+  if(!efiFsEditPath)return;
+  const content=$("efi-fs-editor-text").value;
+  const r=await api("POST","/api/efi/write",{path:efiFsEditPath,content});
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  $("efi-fs-editor").style.display="none";
+  efiFsEditPath="";
+  await efiFsRefresh();
+}
+
+function efiFsCancel(){
+  $("efi-fs-editor").style.display="none";
+  efiFsEditPath="";
+  $("efi-fs-status").innerHTML="";
+}
+
+async function efiFsDelete(path){
+  if(!confirm(`确认删除 ${efiFsBase(path)} ?`))return;
+  const r=await api("POST","/api/efi/delete",{path});
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  await efiFsRefresh();
+}
+
+async function efiFsRename(path){
+  const old=efiFsBase(path);
+  const nn=prompt(`重命名 ${old} 为:`,old);
+  if(!nn||nn===old)return;
+  const r=await api("POST","/api/efi/rename",{path,new_name:nn});
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  await efiFsRefresh();
+}
+
+async function efiFsMkdir(){
+  const nn=prompt("新文件夹名称:","NewFolder");
+  if(!nn)return;
+  const r=await api("POST","/api/efi/mkdir",{dir:efiFsPath,name:nn});
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  await efiFsRefresh();
+}
+
+// 拖拽上传
+function efiFsDropHint(el,ev){
+  // 仅在悬停且未拖拽时提示
+}
+function efiFsDrop(ev){
+  ev.preventDefault();
+  ev.currentTarget.style.background="";
+  const files=ev.dataTransfer.files;
+  if(!files||!files.length){efiFsPick();return;}
+  efiFsUploadFiles(files);
+}
+function efiFsPick(){
+  $("efi-fs-file").click();
+}
+$("efi-fs-file")&&($("efi-fs-file").addEventListener("change",e=>{
+  if(e.target.files&&e.target.files.length)efiFsUploadFiles(e.target.files);
+  e.target.value="";
+}));
+async function efiFsUploadFiles(files){
+  $("efi-fs-status").innerHTML=`<p style="font-size:.8rem;color:var(--text3)">⏳ 正在上传 ${files.length} 个文件…</p>`;
+  let ok=0,fail=0,last="";
+  for(const f of files){
+    const buf=await f.arrayBuffer();
+    const bytes=new Uint8Array(buf);
+    let bin="";
+    // 分批构建 base64 避免栈溢出
+    const CHUNK=0x8000;
+    for(let i=0;i<bytes.length;i+=CHUNK){
+      bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+CHUNK));
+    }
+    const b64=btoa(bin);
+    const r=await api("POST","/api/efi/upload",{dir:efiFsPath,name:f.name,data:b64});
+    if(r.error){fail++;last=`${f.name}: ${r.error}`;}
+    else{ok++;last=r.message;}
+  }
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ 上传完成: 成功 ${ok} 个${fail?`, 失败 ${fail} 个（${escapeHtml(last)}）`:""}</p>`;
+  await efiFsRefresh();
 }
 
 // ── 初始化 ───────────────────────────────────

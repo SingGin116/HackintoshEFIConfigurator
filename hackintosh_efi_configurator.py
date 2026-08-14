@@ -102,6 +102,9 @@ BACKUP_DIR = BASE_DIR / "Backups"
 # ─────────────────────────────────────────────
 _SESSION_TOKEN = "".join(random.choices(string.ascii_letters + string.digits, k=32))
 
+# 当前已挂载的 EFI 分区挂载点（供文件浏览器使用）
+_EFI_MOUNT_POINT = None
+
 def _is_admin():
     """检测是否以管理员权限运行(Windows)"""
     try:
@@ -1251,6 +1254,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/gpu/catalog":    lambda: self._json(200, {"intel_igpu": GPU_INTEL_IGPU_TABLE, "discrete": GPU_DISCRETE_TABLE}),
             "/api/config/diff":    lambda: self._api_config_diff(params),
             "/api/efi/disks":      self._api_efi_disks,
+            "/api/efi/ls":         lambda: self._api_efi_ls(params),
         }
         h = routes.get(path)
         if h:
@@ -1307,6 +1311,13 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/gpu/properties":  lambda: self._api_gpu_properties(body),
             "/api/efi/mount":       lambda: self._api_efi_mount(body),
             "/api/efi/unmount":     lambda: self._api_efi_unmount(body),
+            "/api/efi/read":        lambda: self._api_efi_read(body),
+            "/api/efi/write":       lambda: self._api_efi_write(body),
+            "/api/efi/upload":      lambda: self._api_efi_upload(body),
+            "/api/efi/download":    lambda: self._api_efi_download(body),
+            "/api/efi/delete":      lambda: self._api_efi_delete(body),
+            "/api/efi/mkdir":       lambda: self._api_efi_mkdir(body),
+            "/api/efi/rename":      lambda: self._api_efi_rename(body),
         }
         h = routes.get(path)
         if h:
@@ -2683,6 +2694,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
 
     def _api_efi_mount(self, body):
         """挂载 EFI 分区。"""
+        global _EFI_MOUNT_POINT
         import subprocess
         device = body.get("device", "")
         plat = sys.platform
@@ -2696,10 +2708,12 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 mp = subprocess.check_output(["diskutil", "info", "-plist", device], text=True, timeout=15)
                 mp_data = plistlib.loads(mp.encode())
                 mount_point = mp_data.get("MountPoint", "/Volumes/EFI")
+                _EFI_MOUNT_POINT = mount_point
                 return self._json(200, {"message": f"已挂载 {device}", "mount_point": mount_point})
             elif plat.startswith("linux"):
                 mount_point = body.get("mount_point", "/mnt/efi")
                 subprocess.check_call(["sudo", "mount", device, mount_point], timeout=15)
+                _EFI_MOUNT_POINT = mount_point
                 return self._json(200, {"message": f"已挂载 {device} → {mount_point}", "mount_point": mount_point})
             elif plat == "win32":
                 # Windows: 使用 diskpart 精确选择 disk/partition 分配盘符
@@ -2720,6 +2734,7 @@ assign letter={drive_letter}
 exit
 """.format(disk_num=disk_num, part_num=part_num, drive_letter=drive_letter)
                 subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
+                _EFI_MOUNT_POINT = drive_letter + "\\"
                 # EFI 系统分区默认 ACL 拒绝普通用户访问，尝试直接授权当前用户
                 path = drive_letter + "\\"
                 user = os.environ.get("USERNAME") or os.environ.get("USER") or os.getlogin()
@@ -2751,6 +2766,7 @@ exit
 
     def _api_efi_unmount(self, body):
         """卸载 EFI 分区。"""
+        global _EFI_MOUNT_POINT
         import subprocess
         mount_point = body.get("mount_point", "")
         plat = sys.platform
@@ -2759,9 +2775,11 @@ exit
         try:
             if plat == "darwin":
                 subprocess.check_call(["diskutil", "unmount", mount_point], timeout=15)
+                _EFI_MOUNT_POINT = None
                 return self._json(200, {"message": f"已卸载 {mount_point}"})
             elif plat.startswith("linux"):
                 subprocess.check_call(["sudo", "umount", mount_point], timeout=15)
+                _EFI_MOUNT_POINT = None
                 return self._json(200, {"message": f"已卸载 {mount_point}"})
             elif plat == "win32":
                 # mount_point 是盘符如 "Z:"，用 diskpart select volume + remove letter 卸载
@@ -2774,6 +2792,7 @@ remove letter={drive_letter}
 exit
 """.format(drive_letter=drive_letter)
                 subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
+                _EFI_MOUNT_POINT = None
                 return self._json(200, {"message": f"已卸载 {drive_letter}"})
             else:
                 return self._json(400, {"error": f"不支持的平台: {plat}"})
@@ -2781,6 +2800,203 @@ exit
             return self._json(500, {"error": f"卸载失败 (exit {e.returncode}): {e}"})
         except Exception as e:
             return self._json(500, {"error": str(e)})
+
+    # ── EFI 文件浏览器 ──────────────────────────
+    def _efi_resolve(self, rel_path):
+        """将相对路径解析到挂载点内，阻止路径穿越。"""
+        global _EFI_MOUNT_POINT
+        if not _EFI_MOUNT_POINT:
+            raise ValueError("EFI 分区尚未挂载")
+        rel = (rel_path or "").strip()
+        if not rel or rel in (".", "/", "\\"):
+            rel = ""
+        # 转成相对路径，去掉盘符与根斜杠
+        rel = rel.replace("\\", "/").lstrip("/")
+        if ":" in rel.split("/")[0]:
+            rel = "/".join(rel.split("/")[1:])
+        target = Path(_EFI_MOUNT_POINT) / rel if rel else Path(_EFI_MOUNT_POINT)
+        target = target.resolve()
+        root = Path(_EFI_MOUNT_POINT).resolve()
+        try:
+            target.relative_to(root)
+        except ValueError:
+            raise ValueError("路径越界，已阻止")
+        return target
+
+    def _api_efi_ls(self, params):
+        """列出挂载点下的目录内容。"""
+        global _EFI_MOUNT_POINT
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            target = self._efi_resolve(params.get("path", ""))
+            if not target.is_dir():
+                self._json(400, {"error": "不是目录"})
+                return
+            entries = []
+            for p in sorted(target.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+                try:
+                    st = p.stat()
+                    entries.append({
+                        "name": p.name,
+                        "is_dir": p.is_dir(),
+                        "size": st.st_size,
+                        "mtime": st.st_mtime,
+                    })
+                except OSError:
+                    continue
+            self._json(200, {
+                "mounted": True,
+                "mount_point": _EFI_MOUNT_POINT,
+                "path": str(target),
+                "rel_path": str(target.relative_to(Path(_EFI_MOUNT_POINT).resolve())) or "/",
+                "entries": entries,
+            })
+        except Exception as e:
+            self._json(500, {"error": str(e)})
+
+    def _api_efi_read(self, body):
+        """读取文本文件内容。"""
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            target = self._efi_resolve(body.get("path", ""))
+            if not target.is_file():
+                self._json(400, {"error": "不是文件"})
+                return
+            if target.stat().st_size > 2 * 1024 * 1024:
+                self._json(400, {"error": "文件过大（>2MB），不支持在线查看"})
+                return
+            data = target.read_bytes()
+            # 尝试按 UTF-8 解码，失败则按二进制 base64
+            try:
+                text = data.decode("utf-8")
+                self._json(200, {"text": text, "encoding": "utf-8"})
+            except UnicodeDecodeError:
+                import base64
+                self._json(200, {"base64": base64.b64encode(data).decode(), "encoding": "binary"})
+        except Exception as e:
+            self._json(500, {"error": str(e)})
+
+    def _api_efi_write(self, body):
+        """写回文本文件内容。"""
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            target = self._efi_resolve(body.get("path", ""))
+            if not target.is_file():
+                self._json(400, {"error": "不是文件"})
+                return
+            content = body.get("content", "")
+            target.write_bytes(content.encode("utf-8"))
+            self._json(200, {"message": "已保存", "path": str(target)})
+        except Exception as e:
+            self._json(500, {"error": str(e)})
+
+    def _api_efi_upload(self, body):
+        """上传文件（JSON 内含 base64）。"""
+        import base64
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            dir_rel = body.get("dir", "")
+            name = body.get("name", "").strip()
+            b64 = body.get("data", "")
+            if not name or "/" in name or "\\" in name or ".." in name:
+                self._json(400, {"error": "非法文件名"})
+                return
+            target_dir = self._efi_resolve(dir_rel)
+            if not target_dir.is_dir():
+                self._json(400, {"error": "目标目录不存在"})
+                return
+            raw = base64.b64decode(b64)
+            (target_dir / name).write_bytes(raw)
+            self._json(200, {"message": f"已上传 {name} ({len(raw)} 字节)"})
+        except Exception as e:
+            self._json(500, {"error": str(e)})
+
+    def _api_efi_download(self, body):
+        """下载文件（返回 base64）。"""
+        import base64
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            target = self._efi_resolve(body.get("path", ""))
+            if not target.is_file():
+                self._json(400, {"error": "不是文件"})
+                return
+            raw = target.read_bytes()
+            self._json(200, {
+                "name": target.name,
+                "size": len(raw),
+                "data": base64.b64encode(raw).decode(),
+            })
+        except Exception as e:
+            self._json(500, {"error": str(e)})
+
+    def _api_efi_delete(self, body):
+        """删除文件或空目录。"""
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            target = self._efi_resolve(body.get("path", ""))
+            if target == Path(_EFI_MOUNT_POINT).resolve():
+                self._json(400, {"error": "不能删除挂载根目录"})
+                return
+            if target.is_dir():
+                # 仅允许删除空目录，避免误删
+                if any(target.iterdir()):
+                    self._json(400, {"error": "目录非空，请先清空内容"})
+                    return
+                target.rmdir()
+            elif target.is_file():
+                target.unlink()
+            else:
+                self._json(400, {"error": "目标不存在"})
+                return
+            self._json(200, {"message": f"已删除 {target.name}"})
+        except Exception as e:
+            self._json(500, {"error": str(e)})
+
+    def _api_efi_mkdir(self, body):
+        """创建目录。"""
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            dir_rel = body.get("dir", "")
+            name = body.get("name", "").strip()
+            if not name or "/" in name or "\\" in name or ".." in name:
+                self._json(400, {"error": "非法目录名"})
+                return
+            target_dir = self._efi_resolve(dir_rel)
+            (target_dir / name).mkdir(parents=True, exist_ok=True)
+            self._json(200, {"message": f"已创建目录 {name}"})
+        except Exception as e:
+            self._json(500, {"error": str(e)})
+
+    def _api_efi_rename(self, body):
+        """重命名文件/目录。"""
+        if not _EFI_MOUNT_POINT:
+            self._json(200, {"mounted": False, "error": "EFI 分区尚未挂载"})
+            return
+        try:
+            target = self._efi_resolve(body.get("path", ""))
+            new_name = body.get("new_name", "").strip()
+            if not new_name or "/" in new_name or "\\" in new_name or ".." in new_name:
+                self._json(400, {"error": "非法名称"})
+                return
+            new_path = target.parent / new_name
+            target.rename(new_path)
+            self._json(200, {"message": f"已重命名为 {new_name}"})
+        except Exception as e:
+            self._json(500, {"error": str(e)})
 
     def _api_tasks(self):
         with task_lock:
