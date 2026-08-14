@@ -2157,9 +2157,8 @@ function _renderEfiDisks(el,r){
           if(mp){
             h+=`<td><span style="font-size:.72rem;color:var(--ok-text)">已挂载: ${escapeHtml(mp)}</span> <button class="btn sm" style="padding:2px 8px;font-size:.7rem" onclick="unmountEfi('${escapeHtml(mp)}')">卸载</button></td>`;
           }else{
-            // Windows 下需要传 volume_id (卷 GUID 路径), 后端用 mountvol 必须用 \\?\Volume{GUID}\
-            const vid=p.volume_id||'';
-            h+=`<td><button class="btn bs sm" style="padding:2px 8px;font-size:.7rem" onclick="mountEfi('${escapeHtml(p.device)}','${escapeHtml(vid)}')">挂载</button></td>`;
+            // Windows 下使用 diskpart 精确选择 disk/partition 分配盘符
+            h+=`<td><button class="btn bs sm" style="padding:2px 8px;font-size:.7rem" onclick="mountEfi('${escapeHtml(p.device)}')">挂载</button></td>`;
           }
         }else{
           h+='<td style="color:var(--text3)">—</td>';
@@ -2175,7 +2174,7 @@ function _renderEfiDisks(el,r){
   // 平台提示
   if(plat==='win32'){
     h+=`<div style="margin-top:8px;padding:10px;background:var(--warn-bg);border-radius:8px;font-size:.76rem;color:var(--warn-text)">
-      💡 Windows 提示：EFI 分区默认不分配盘符。挂载后可通过资源管理器访问。如需手动操作，以管理员身份运行 <code>mountvol Z: \\\\?\\Volume{GUID}\\</code>
+      💡 Windows 提示：EFI 分区默认不分配盘符。挂载后可通过资源管理器访问。需要管理员权限，后端使用 diskpart 精确选择 disk/partition 分配盘符。
     </div>`;
   }else if(plat==='darwin'){
     h+=`<div style="margin-top:8px;padding:10px;background:var(--info-bg);border-radius:8px;font-size:.76rem;color:var(--info-text)">
@@ -2189,14 +2188,12 @@ function _renderEfiDisks(el,r){
   el.innerHTML=h;
 }
 
-async function mountEfi(device,volumeId){
+async function mountEfi(device){
   $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">⏳ 正在挂载 ${escapeHtml(device)}…</p>`;
   const body={device};
   // 检测平台 (与扫描保持一致用 navigator.platform)
   const np=(navigator.platform||'').toLowerCase();
   if(np.startsWith('linux')){body.mount_point='/mnt/efi';}
-  // Windows 需要 volume_id (卷 GUID 路径, 如 \\?\Volume{GUID}\), 后端 mountvol 命令格式要求
-  if(np.includes('win')&&volumeId){body.volume_id=volumeId;}
   const r=await api("POST","/api/efi/mount",body);
   if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
   $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;

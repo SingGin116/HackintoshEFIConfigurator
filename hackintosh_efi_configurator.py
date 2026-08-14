@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Hackintosh EFI Configurator  v1.0
+Hackintosh EFI Configurator  v2.0
 """
 
 import http.server
@@ -2702,13 +2702,24 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 subprocess.check_call(["sudo", "mount", device, mount_point], timeout=15)
                 return self._json(200, {"message": f"已挂载 {device} → {mount_point}", "mount_point": mount_point})
             elif plat == "win32":
-                # Windows: mountvol to assign a drive letter
-                # device format: \\.\PHYSICALDRIVE0 Part1
-                vol_id = body.get("volume_id", "")
-                if not vol_id:
-                    return self._json(400, {"error": "Windows 下需要 volume_id 参数（卷 GUID 路径）"})
+                # Windows: 使用 diskpart 精确选择 disk/partition 分配盘符
+                # device format: \\.\PHYSICALDRIVE0 Part2
                 drive_letter = body.get("drive_letter", "Z:")
-                subprocess.check_call(["mountvol", drive_letter, vol_id], timeout=15)
+                drive_letter = str(drive_letter).strip().rstrip("\\/")
+                if not drive_letter.endswith(":"):
+                    drive_letter = drive_letter + ":"
+                drive_letter = drive_letter.upper()
+                m = re.search(r"PHYSICALDRIVE\s*(\d+)\s+Part\s*(\d+)", device, re.I)
+                if not m:
+                    return self._json(400, {"error": f"无法解析 Windows 设备路径: {device}"})
+                disk_num = int(m.group(1))
+                part_num = int(m.group(2))
+                script = f"""select disk {disk_num}
+select partition {part_num}
+assign letter={drive_letter}
+exit
+""".format(disk_num=disk_num, part_num=part_num, drive_letter=drive_letter)
+                subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
                 return self._json(200, {"message": f"已挂载 EFI 分区到 {drive_letter}", "mount_point": drive_letter})
             else:
                 return self._json(400, {"error": f"不支持的平台: {plat}"})
@@ -2732,8 +2743,17 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 subprocess.check_call(["sudo", "umount", mount_point], timeout=15)
                 return self._json(200, {"message": f"已卸载 {mount_point}"})
             elif plat == "win32":
-                subprocess.check_call(["mountvol", mount_point, "/d"], timeout=15)
-                return self._json(200, {"message": f"已卸载 {mount_point}"})
+                # mount_point 是盘符如 "Z:"，用 diskpart select volume + remove letter 卸载
+                drive_letter = str(mount_point).strip().rstrip("\\/")
+                if not drive_letter.endswith(":"):
+                    drive_letter = drive_letter + ":"
+                drive_letter = drive_letter.upper()
+                script = """select volume {drive_letter}
+remove letter={drive_letter}
+exit
+""".format(drive_letter=drive_letter)
+                subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
+                return self._json(200, {"message": f"已卸载 {drive_letter}"})
             else:
                 return self._json(400, {"error": f"不支持的平台: {plat}"})
         except subprocess.CalledProcessError as e:
@@ -3609,7 +3629,7 @@ _CLI_HELP_DETAIL = {
     "list-kexts":      ("列出已安装 Kext", "list-kexts", "扫描 Kexts 目录，显示每个 Kext 的名称和版本号。"),
     "check-updates":   ("检查 Kext 更新", "check-updates", "对比已安装 Kext 版本与 GitHub Releases 最新版本，显示可更新的 Kext。"),
     "list-disks":      ("列出磁盘和 EFI 分区", "list-disks", "跨平台磁盘扫描：macOS(diskutil)、Linux(lsblk)、Windows(Get-Partition)。"),
-    "mount-efi":       ("挂载 EFI 分区", "mount-efi --device <path> [--mount-point <path>]", "挂载指定 EFI 分区。macOS 用 diskutil，Linux 用 mount，Windows 需卷 GUID。"),
+    "mount-efi":       ("挂载 EFI 分区", "mount-efi --device <path> [--mount-point <path>]", "挂载指定 EFI 分区。macOS 用 diskutil，Linux 用 mount，Windows 用 diskpart 精确选择 disk/partition。"),
     "unmount-efi":     ("卸载 EFI 分区", "unmount-efi [--mount-point <path>]", "卸载已挂载的 EFI 分区。默认 macOS=/Volumes/EFI, Linux=/mnt/efi。"),
     "status":          ("显示当前状态", "status", "显示工作目录、config.plist 路径、已安装 Kext/SSDT/Driver 数量、OpenCore 状态。"),
     "version":         ("显示版本信息", "version", "显示工具版本、Python 版本、运行平台和工作目录。"),
@@ -3935,7 +3955,7 @@ def _cli_list_disks():
                 text=True, encoding="utf-8", errors="ignore", timeout=60)
             print(out)
             print("  💡 Windows 下 EFI 分区 GptType 为 c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
-            print("  💡 使用 'mountvol <盘符> <VolumePath>' 挂载, 例如 mountvol Z: \"\\\\?\\Volume{GUID}\\\"")
+            print('  💡 使用 \'mount-efi --device \"\\.\\PHYSICALDRIVE0 Part2\" [--mount-point Z:]\' 挂载')
     except FileNotFoundError:
         print("  ❌ 未找到磁盘管理工具")
     except subprocess.TimeoutExpired:
@@ -3966,17 +3986,32 @@ def _cli_mount_efi(device=None, mount_point=None):
         elif plat == "win32":
             if not mount_point:
                 mount_point = "Z:"
-            print(f"  💡 Windows 下请使用 mountvol 命令:")
-            print(f"     mountvol {mount_point} \\\\?\\Volume{{GUID}}\\")
-            print(f"  ⚠️  Windows 挂载 EFI 分区需要管理员权限和卷 GUID")
+            mount_point = str(mount_point).strip().rstrip(r"\/")
+            if not mount_point.endswith(":"):
+                mount_point = mount_point + ":"
+            mount_point = mount_point.upper()
+            m = re.search(r"PHYSICALDRIVE\s*(\d+)\s+Part\s*(\d+)", device, re.I)
+            if not m:
+                print(f"  ❌ 无法解析 Windows 设备路径: {device}")
+                return
+            disk_num = int(m.group(1))
+            part_num = int(m.group(2))
+            script = f"""select disk {disk_num}
+select partition {part_num}
+assign letter={mount_point}
+exit
+"""
+            subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
+            print(f"  ✅ 已挂载 {device} → {mount_point}")
+
         else:
             print(f"  ❌ 不支持的平台: {plat}")
     except subprocess.CalledProcessError as e:
         print(f"  ❌ 挂载失败 (exit {e.returncode})")
     except Exception as e:
         print(f"  ❌ {e}")
-
 def _cli_unmount_efi(mount_point=None):
+
     import subprocess
     plat = sys.platform
     if not mount_point:
@@ -3992,8 +4027,16 @@ def _cli_unmount_efi(mount_point=None):
             subprocess.check_call(["sudo", "umount", mount_point], timeout=15)
             print(f"  ✅ 已卸载 {mount_point}")
         elif plat == "win32":
-            subprocess.check_call(["mountvol", mount_point, "/d"], timeout=15)
-            print(f"  ✅ 已卸载 {mount_point}")
+            drive_letter = str(mount_point).strip().rstrip(r"\/")
+            if not drive_letter.endswith(":"):
+                drive_letter = drive_letter + ":"
+            drive_letter = drive_letter.upper()
+            script = f"""select volume {drive_letter}
+remove letter={drive_letter}
+exit
+"""
+            subprocess.run(["diskpart"], input=script, text=True, check=True, timeout=30)
+            print(f"  ✅ 已卸载 {drive_letter}")
         else:
             print(f"  ❌ 不支持的平台: {plat}")
     except subprocess.CalledProcessError as e:
