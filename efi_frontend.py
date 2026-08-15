@@ -177,6 +177,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
   <div class="ni" data-tab="backup"   onclick="nav('backup',this)">  <span class="ic">💾</span>备份/恢复</div>
   <div class="ni" data-tab="hardware" onclick="nav('hardware',this)"><span class="ic">🔍</span>硬件检测</div>
   <div class="ni" data-tab="efimount" onclick="nav('efimount',this)"><span class="ic">📀</span>EFI 挂载</div>
+  <div class="ni" data-tab="loganalyze" onclick="nav('loganalyze',this)"><span class="ic">🐛</span>日志分析</div>
 </nav>
 
 <main class="main">
@@ -738,6 +739,40 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
       </div>
     </div>
     <div id="efi-fs-status" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!--  引导日志分析器  -->
+<!-- ═══════════════════════════════════════════════════ -->
+<div id="tab-loganalyze" class="tc">
+  <div class="card">
+    <h2>🐛 引导日志分析器</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">
+      上传 <code>OpenCore.boot.log</code>（或任意文本日志），自动识别错误、警告和改进建议。
+      支持拖拽上传或直接粘贴日志内容。
+    </p>
+
+    <!-- 上传区 -->
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn bs" onclick="logAnalyzePick()" style="flex:1">📂 选择日志文件</button>
+      <button class="btn bs" onclick="logAnalyzePaste()" style="flex:1">📋 粘贴日志内容</button>
+      <button class="btn bs" onclick="logAnalyzeClear()" style="flex:0 0 auto">🗑️ 清空</button>
+      <input type="file" id="log-analyze-file" accept=".log,.txt" style="display:none">
+    </div>
+
+    <!-- 文本预览 -->
+    <textarea id="log-analyze-textarea" rows="8" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:.76rem;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;resize:vertical" placeholder="日志内容将显示在这里…"></textarea>
+    <div id="log-analyze-charcount" style="font-size:.72rem;color:var(--text3);margin-top:4px;text-align:right">0 字符</div>
+
+    <!-- 分析按钮 -->
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+      <button class="btn bp" onclick="runLogAnalyze()" id="log-analyze-btn">🔍 分析日志</button>
+      <span id="log-analyze-loading" style="font-size:.78rem;color:var(--text3);display:none">⏳ 分析中…</span>
+    </div>
+
+    <!-- 结果区 -->
+    <div id="log-analyze-results" style="margin-top:16px"></div>
   </div>
 </div>
 
@@ -2431,6 +2466,125 @@ async function efiFsUploadFiles(files){
   }
   $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ 上传完成: 成功 ${ok} 个${fail?`, 失败 ${fail} 个（${escapeHtml(last)}）`:""}</p>`;
   await efiFsRefresh();
+}
+
+// ── 引导日志分析器 ───────────────────────────────────
+let _logAnalyzeLastResult = null;
+
+function logAnalyzePick(){
+  $("log-analyze-file").click();
+}
+
+function logAnalyzePaste(){
+  const ta=$("log-analyze-textarea");
+  if(ta.value.trim()){toast("已有内容，请先清空再粘贴","warn");return;}
+  navigator.clipboard.readText().then(t=>{
+    ta.value=t;
+    _logAnalyzeCharCount();
+    toast("已粘贴剪贴板内容","success");
+  }).catch(()=>toast("剪贴板读取失败，请手动粘贴","error"));
+}
+
+function logAnalyzeClear(){
+  $("log-analyze-textarea").value="";
+  _logAnalyzeCharCount();
+  $("log-analyze-results").innerHTML="";
+  _logAnalyzeLastResult=null;
+}
+
+$("log-analyze-file").addEventListener("change",e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{$("log-analyze-textarea").value=reader.result;_logAnalyzeCharCount();};
+  reader.readAsText(file,"utf-8");
+  e.target.value="";
+});
+
+$("log-analyze-textarea").addEventListener("input",_logAnalyzeCharCount);
+
+function _logAnalyzeCharCount(){
+  const v=$("log-analyze-textarea").value;
+  const n=v.length;
+  $("log-analyze-charcount").textContent=`${n.toLocaleString()} 字符 · ${Math.ceil(n/80)} 行`;
+}
+
+async function runLogAnalyze(){
+  const raw=$("log-analyze-textarea").value.trim();
+  if(!raw){toast("请先选择或粘贴日志内容","warn");return;}
+  if(raw.length>10*1024*1024){toast("日志过大（最大 10MB）","error");return;}
+
+  const btn=$("log-analyze-btn");
+  const ld=$("log-analyze-loading");
+  btn.disabled=true;ld.style.display="inline";
+  $("log-analyze-results").innerHTML="";
+
+  try{
+    // 分批 base64 避免栈溢出
+    let bin="";const CHUNK=0x8000;
+    for(let i=0;i<raw.length;i+=CHUNK){
+      bin+=String.fromCharCode.apply(null,raw.split("").slice(i,i+CHUNK));
+    }
+    const b64=btoa(bin);
+
+    const r=await api("POST","/api/bootlog/analyze",{content:b64});
+    if(r.error){throw new Error(r.error);}
+
+    _logAnalyzeLastResult=r;
+    _renderLogResults(r);
+  }catch(e){
+    $("log-analyze-results").innerHTML=`<div class="card" style="margin-top:8px;border-left:3px solid #d32f2f"><h3 style="color:#d32f2f">❌ 分析失败</h3><p style="font-size:.8rem;color:var(--text3)">${escapeHtml(e.message)}</p></div>`;
+  }finally{
+    btn.disabled=false;ld.style.display="none";
+  }
+}
+
+function _renderLogResults(r){
+  const el=$("log-analyze-results");
+  if(!r||!r.errors&&!r.warnings&&!r.suggestions){
+    el.innerHTML=`<div class="card" style="margin-top:8px;border-left:3px solid #388e3c"><h3 style="color:#388e3c">✅ 未发现问题</h3><p style="font-size:.8rem;color:var(--text3)">日志内容看起来正常，共 ${r.line_count||0} 行。</p></div>`;
+    return;
+  }
+
+  let html="";
+
+  // 统计卡片
+  const colorMap={error:"#d32f2f",warning:"#f57c00",suggestion:"#1976d2"};
+  const labelMap={error:"错误",warning:"警告",suggestion:"建议"};
+  html+=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">`;
+  [["errors",r.error_count,`${r.error_count} 个错误`,colorMap.error],
+   ["warnings",r.warning_count,`${r.warning_count} 个警告`,colorMap.warning],
+   ["suggestions",r.suggestion_count,`${r.suggestion_count} 条建议`,colorMap.suggestion]]
+  .forEach(([key,count,label,color])=>{
+    html+=`<div style="flex:1;min-width:120px;padding:12px;border-radius:8px;border-left:3px solid ${color};background:${color}11">
+      <div style="font-size:.85rem;font-weight:600;color:${color}">${label}</div>
+      <div style="font-size:1.4rem;font-weight:700;color:${color};margin-top:2px">${count}</div>
+    </div>`;
+  });
+  html+=`<div style="flex:1;min-width:120px;padding:12px;border-radius:8px;border-left:3px solid #666;background:#66611">
+    <div style="font-size:.85rem;font-weight:600;color:#666">日志行数</div>
+    <div style="font-size:1.4rem;font-weight:700;color:#666;margin-top:2px">${r.line_count||0}</div>
+  </div></div>`;
+
+  // 各类型详情
+  const renderItems=(items,color,title)=>{
+    if(!items.length)return"";
+    let s=`<div style="margin-top:12px"><h3 style="font-size:.85rem;color:${color};margin-bottom:8px">${title}</h3>`;
+    s+=`<div style="max-height:260px;overflow-y:auto;border:1px solid ${color}33;border-radius:6px">`;
+    items.forEach(item=>{
+      s+=`<div style="padding:6px 10px;font-size:.76rem;color:var(--text);border-bottom:1px solid var(--border);font-family:ui-monospace,Consolas,monospace;line-height:1.5">
+        <span style="color:${color};margin-right:6px">●</span>${escapeHtml(item)}
+      </div>`;
+    });
+    s+=`</div></div>`;
+    return s;
+  };
+
+  html+=renderItems(r.errors,"#d32f2f","❌ 错误（"+r.errors.length+" 条）");
+  html+=renderItems(r.warnings,"#f57c00","⚠️ 警告（"+r.warnings.length+" 条）");
+  html+=renderItems(r.suggestions,"#1976d2","💡 建议（"+r.suggestions.length+" 条）");
+
+  el.innerHTML=html;
 }
 
 // ── 初始化 ───────────────────────────────────

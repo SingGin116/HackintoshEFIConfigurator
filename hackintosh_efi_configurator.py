@@ -1368,6 +1368,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/gpu/properties":  lambda: self._api_gpu_properties(body),
             "/api/efi/mount":       lambda: self._api_efi_mount(body),
             "/api/efi/unmount":     lambda: self._api_efi_unmount(body),
+            "/api/bootlog/analyze": lambda: self._api_bootlog_analyze(body),
         }
         h = routes.get(path)
         if h:
@@ -2849,6 +2850,88 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             return self._json(500, {"error": f"卸载失败 (exit {e.returncode}): {e}"})
         except Exception as e:
             return self._json(500, {"error": str(e)})
+
+    def _api_bootlog_analyze(self, body):
+        """分析 OpenCore.boot.log 内容，返回错误/警告/建议列表。
+
+        请求 body: { "content": "<base64 encoded log text>" }
+        返回: { "summary": {...}, "errors": [...], "warnings": [...], "suggestions": [...] }
+        """
+        import base64 as _b64
+        try:
+            raw_b64 = body.get("content", "")
+            log_text = _b64.b64decode(raw_b64).decode("utf-8", errors="replace")
+        except Exception:
+            return self._json(400, {"error": "无法解码日志内容，请确保发送的是 base64 编码文本"})
+
+        errors, warnings, suggestions = [], [], []
+        for line in log_text.splitlines():
+            ls = line.strip()
+            if not ls:
+                continue
+            ls_lower = ls.lower()
+
+            # ── 错误级 ──
+            if any(kw in ls_lower for kw in ["fatal error", "panic", "kernel panic",
+                                             "cannot load", "failed to load",
+                                             "kextload failed", "kext authentication failed",
+                                             "invalid signature", "kern_os_return_code",
+                                             "abort", "unavailable", "missing required",
+                                             "couldn't allocate", "not found"]):
+                if not any(kw in ls_lower for kw in ["note:", "info:"]):
+                    errors.append(ls)
+                    continue
+
+            # ── 警告级 ──
+            if any(kw in ls_lower for kw in ["warn", "warning",
+                                             "kext blocklisted", "not blocklisted but",
+                                             "missing dependency", "dependency missing",
+                                             "could not find", "no suitable found",
+                                             "deprecated", "obsolete",
+                                             "unsupported", "requires x86_64"]):
+                warnings.append(ls)
+                continue
+
+            # ── 建议级（特定关键词） ──
+            if any(kw in ls_lower for kw in [
+                "kext requires world access for volume mount flag",
+                "kext requires world access on volume mount flag",
+                "kext with invalid signatured_-unable to load",
+                "kext is not loadable due to the requirement",
+                "kernelcache contains no x86_64 kexts",
+            ]):
+                suggestions.append(ls)
+
+        # ── 基于已知问题的智能建议 ──
+        all_text = log_text.lower()
+        if "nooteddgreen" in all_text and any(kw in all_text for kw in ["not found", "missing", "cannot load"]):
+            suggestions.append("检测到 AMD Radeon 7000 系列核显相关 kext (NootedGreen) 加载问题，请确认该 kext 已正确安装并签名。")
+        if "applealuminum" in all_text:
+            suggestions.append("AppleALC 检测到：请确认声卡 kext 与您的音频 codec 匹配（可参考 Acidanthera 文档）。")
+        if "intelgmaforce" in all_text or "igpu" in all_text:
+            warnings.append("检测到 Intel GPU 相关条目，如使用 NootedGreen/WhateverGreen 请确认对应配置。")
+        if any(kw in all_text for kw in ["timeout", "timed out", "stuck", "hang"]):
+            warnings.append("日志中出现超时/卡死相关条目，可能是某个 kext 初始化卡住，尝试逐个禁用排查。")
+        if "ssdt" in all_text and ("not found" in all_text or "missing" in all_text):
+            suggestions.append("检测到缺失 ACPI/SSDT 文件，请确认 SSDT 已放入 EFI/ACPI/ 目录。")
+        if "boot-args" in all_text and ("missing" in all_text or "not found" in all_text):
+            suggestions.append("Boot args 相关配置可能缺失，请检查 config.plist 中的 NVRAM 设置。")
+        if "darkwake" in all_text:
+            warnings.append("检测到 DarkWake 相关提示，某些主板可能需要 DarkWake=0 或 DarkWake=8 参数。")
+        if "appleusb" in all_text and ("fail" in all_text or "error" in all_text):
+            suggestions.append("AppleUSBEHCI/XHCI 相关错误常见于 USB 端口配置不正确，建议使用 USBToolBox 或 SSR 重新配置。")
+
+        result = {
+            "line_count": len([l for l in log_text.splitlines() if l.strip()]),
+            "error_count": len(errors),
+            "warning_count": len(warnings),
+            "suggestion_count": len(suggestions),
+            "errors": errors[:50],
+            "warnings": warnings[:50],
+            "suggestions": suggestions,
+        }
+        log(f"引导日志分析完成: {len(errors)} 错误, {len(warnings)} 警告, {len(suggestions)} 建议")
+        self._json(200, result)
 
     def _api_tasks(self):
         with task_lock:
