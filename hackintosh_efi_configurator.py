@@ -102,6 +102,67 @@ BACKUP_DIR = BASE_DIR / "Backups"
 # ─────────────────────────────────────────────
 _SESSION_TOKEN = "".join(random.choices(string.ascii_letters + string.digits, k=32))
 
+
+# 当前已挂载的 EFI 分区挂载点（供文件浏览器使用）
+_EFI_MOUNT_POINT = None
+
+
+def _win_efi_drive_exists(drive_letter):
+    """检查 Windows 盘符是否仍被挂载。drive_letter 不含冒号，如 'Z'。"""
+    import subprocess
+    dl = str(drive_letter).strip().strip(":")
+    try:
+        ps = (f"Get-Partition -DriveLetter {dl} -ErrorAction SilentlyContinue | "
+              "Measure-Object | Select-Object -ExpandProperty Count")
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-Command", ps],
+            text=True, timeout=30, errors="ignore").strip()
+        if out in ("0", "1"):
+            return out == "1"
+    except Exception:
+        pass
+    try:
+        return os.path.exists(f"{dl}:\\")
+    except Exception:
+        return False
+
+
+def _win_efi_take_acl(drive_letter):
+    """Windows 挂载 EFI 后强制授权当前用户 F（icacls + takeown 兜底）。"""
+    import subprocess
+    user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
+    if not user:
+        return True, ["无法获取当前用户名，跳过授权"]
+    path = f"{drive_letter}:\\"
+    msgs = []
+    try:
+        subprocess.run(
+            ["icacls", path, "/grant", f"{user}:F", "/T", "/C"],
+            check=True, timeout=60, capture_output=True,
+        )
+        return True, [f"icacls 已授予 {user}:F"]
+    except subprocess.CalledProcessError as e:
+        msgs.append(f"icacls 失败: {(e.stderr or b'').decode('utf-8', 'ignore').strip() or e.returncode}")
+    except Exception as e:
+        msgs.append(f"icacls 异常: {e}")
+    try:
+        subprocess.run(
+            ["takeown", "/F", path, "/R", "/D", "Y"],
+            check=True, timeout=60, capture_output=True,
+        )
+        subprocess.run(
+            ["icacls", path, "/grant", f"{user}:F", "/T", "/C"],
+            check=True, timeout=60, capture_output=True,
+        )
+        return True, msgs + [f"takeown + icacls 已授予 {user}:F"]
+    except subprocess.CalledProcessError as e:
+        msgs.append(f"takeown 失败: {(e.stderr or b'').decode('utf-8', 'ignore').strip() or e.returncode}")
+        return False, msgs
+    except Exception as e:
+        msgs.append(f"takeown 异常: {e}")
+        return False, msgs
+
+
 def _is_admin():
     """检测是否以管理员权限运行(Windows)"""
     try:
@@ -2715,8 +2776,26 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 disk_num = int(m.group(1))
                 part_num = int(m.group(2))
                 script = f"select disk {disk_num}\nselect partition {part_num}\nassign letter={drive_letter}\nexit\n"
-                subprocess.check_call(["diskpart"], input=script, text=True, timeout=30)
-                return self._json(200, {"message": f"已挂载 EFI 分区到 {drive_letter}", "mount_point": drive_letter})
+                # 注意：必须用 subprocess.run，check_call 会把 input= 透传到 Popen.__init__ 报错
+                subprocess.run(
+                    ["diskpart"], input=script, text=True,
+                    check=True, timeout=30,
+                    capture_output=True,
+                )
+                # 挂载后立即强制授权当前用户 F 权限（icacls → takeown 兜底）
+                acl_ok, acl_msgs = _win_efi_take_acl(drive_letter.rstrip(":"))
+                # 记录挂载点供文件浏览器使用
+                global _EFI_MOUNT_POINT
+                _EFI_MOUNT_POINT = drive_letter.rstrip(":") + ":\\"
+                msg = f"已挂载 EFI 分区到 {drive_letter}"
+                if acl_msgs:
+                    msg += "；" + " | ".join(acl_msgs)
+                return self._json(200, {
+                    "message": msg,
+                    "mount_point": drive_letter,
+                    "acl_ok": acl_ok,
+                    "acl_msgs": acl_msgs,
+                })
             else:
                 return self._json(400, {"error": f"不支持的平台: {plat}"})
         except subprocess.CalledProcessError as e:
@@ -2745,8 +2824,25 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                     drive_letter = drive_letter + ":"
                 drive_letter = drive_letter.upper()
                 script = f"select volume {drive_letter}\nremove letter={drive_letter}\nexit\n"
-                subprocess.check_call(["diskpart"], input=script, text=True, timeout=30)
-                return self._json(200, {"message": f"已卸载 {drive_letter}"})
+                # 注意：必须用 subprocess.run，check_call 会把 input= 透传到 Popen.__init__ 报错
+                subprocess.run(
+                    ["diskpart"], input=script, text=True,
+                    check=True, timeout=30, capture_output=True,
+                )
+                # 验证盘符是否真的移除（diskpart 失败时 exit 仍为 0）
+                still = _win_efi_drive_exists(drive_letter.rstrip(":"))
+                global _EFI_MOUNT_POINT
+                if still:
+                    # 没卸掉就保留挂载状态，告知用户释放占用后重试
+                    return self._json(500, {
+                        "error": f"卸载失败：盘符 {drive_letter} 仍然存在（通常被资源管理器窗口或"
+                                 f"其他程序占用）。请关闭所有显示 {drive_letter} 的窗口/程序，再重新"
+                                 f"执行 diskpart remove letter={drive_letter}，或在管理员终端手动卸载。"
+                    })
+                _EFI_MOUNT_POINT = None
+                return self._json(200, {
+                    "message": f"已卸载 {drive_letter}（如资源管理器旧窗口仍显示，按 F5 刷新）",
+                })
             else:
                 return self._json(400, {"error": f"不支持的平台: {plat}"})
         except subprocess.CalledProcessError as e:
