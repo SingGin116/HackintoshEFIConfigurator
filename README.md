@@ -147,7 +147,6 @@ python hackintosh_efi_configurator.py --cli
 | `!<shell命令>` | — | 执行系统 Shell 命令 |
 | `exit` | `quit`/`q` | 退出终端 |
 
-## 🆕 新增功能详解
 
 ### 📂 项目管理
 
