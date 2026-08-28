@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "hec-ai",
+  "version": "1.0.0",
+  "description": "黑苹果 EFI 配置工具集 — OpenAI-compatible tools，供任何 Agent 调用",
+  "type": "module",
+  "bin": {
+    "hec-ai": "./src/index.js"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js",
+    "test:tools": "node --test test/tools.test.js",
+    "test:cli": "node --test test/cli.test.js",
+    "check": "node --check src/index.js && node --check src/tools.js && node --check src/commands.js"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
