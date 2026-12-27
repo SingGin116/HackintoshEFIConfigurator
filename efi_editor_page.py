@@ -290,6 +290,13 @@ body{background-image:radial-gradient(1100px 620px at 8% -12%,var(--glass-glow-a
 .file-selector .hs-panel{border-radius:14px}
 .file-selector .hs-opt{border-radius:8px}
 .field-input{border-radius:12px;background-color:var(--glass-input)}
+/* 下拉浮层：工具栏的 backdrop-filter 是独立层叠上下文，主体布局会盖住面板。
+   打开时提升工具栏，并让顶栏/状态栏保持最上层。 */
+.toolbar:has(.hs-open){position:relative;z-index:70}
+.topbar,.statusbar{position:relative;z-index:80}
+/* 浮层菜单要压住背后文字，半透明玻璃底会与主体内容叠字影响可读性 */
+.hs-panel{background:rgba(26,30,40,.97)}
+[data-theme="light"] .hs-panel{background:rgba(255,255,255,.97)}
 </style>
 </head>
 <body>

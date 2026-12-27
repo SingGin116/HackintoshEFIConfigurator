@@ -355,6 +355,14 @@ input,select,textarea,.hs-trigger{border-radius:12px;background-color:var(--glas
   .ng+.ni{margin-top:0}
   .ni.active{box-shadow:inset 0 0 0 1px var(--glass-nav-border)}
 }
+/* 下拉浮层：backdrop-filter 让每张卡片成为独立层叠上下文，面板 z-index 只在本卡片内有效，
+   后续卡片会按 DOM 顺序盖住它。打开时提升所属卡片，并让 chrome 始终在最上。 */
+.card:has(.hs-open){position:relative;z-index:70}
+header{position:relative;z-index:80}
+.sb{z-index:80}
+/* 浮层菜单要压住背后文字，半透明玻璃底会与下方卡片内容叠字影响可读性 */
+.hs-panel{background:rgba(26,30,40,.97)}
+[data-theme="light"] .hs-panel{background:rgba(255,255,255,.97)}
 </style>
 </head>
 <body>
