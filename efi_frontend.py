@@ -5,186 +5,459 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>🍎 Hackintosh EFI Configurator v2</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-/* ── 颜色变量（深色默认） ── */
+<title>Hackintosh EFI Configurator v2</title>
+<link rel="icon" type="image/png" href="/Image/logo-64.png">
+<style>*{box-sizing:border-box;margin:0;padding:0}
+/* 统一线图标：一套 lucide 风格符号，16px / 1.5 描边 / currentColor */
+.i{width:16px;height:16px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:8px}
+.card h2 .i,.btn .i,.ni .ic{margin-right:0}
+/* ── 设计令牌 ───────────────────────────────────────────────
+   unslop: 单一 tinted 中性 ramp / 三档文字 / 单一 accent / 4px 网格
+   动画沿用 emil-design-eng / apple-design（缓动、时长、具名 transition 原样保留）
+   CJK: 中文族优先、line-break:strict、无斜体、小字零字距 */
 :root{
-  --bg:#0f1117;--bg2:#1a1d27;--bg3:#13151f;--bg4:#1e2130;--bg5:#0d1117;
-  --border:#2a2d3a;--border2:#1e2130;
-  --text:#e0e0e0;--text2:#9aa;--text3:#8a8;--text4:#446;--text5:#aaa;
-  --accent:#00d4aa;--accent2:#00b899;
-  --head-bg:linear-gradient(135deg,#1a1a2e,#16213e);
-  --sb-bg:#0d1117;
-  --input-bg:#0f1117;
-  --card-shadow:none;
-  --scroll-track:#0f1117;--scroll-thumb:#2a2d3a;
+  /* 缓动曲线 */
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
+  --ease-in-out:cubic-bezier(0.77,0,0.175,1);
+  --ease-drawer:cubic-bezier(0.32,0.72,0,1);
+  --ease-toast:ease;
+  /* 时长令牌 */
+  --dur-press:140ms;
+  --dur-ui:180ms;
+  --dur-toast:400ms;
+  --dur-theme:220ms;
+  /* 半透明阴影（层级） */
+  --shadow-sm:0 1px 2px rgba(0,0,0,.24);
+  --shadow-md:0 4px 14px rgba(0,0,0,.28);
+  --shadow-lg:0 12px 32px rgba(0,0,0,.36);
+  --ring:0 0 0 3px rgba(0,212,170,.18);
+  /* 字体：中文优先 + 等宽伙伴（CJK 规则） */
+  --font-ui:"Noto Sans SC","PingFang SC","Microsoft YaHei",'Segoe UI',system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Code",Consolas,"Noto Sans SC",monospace;
+  /* ── 中性 ramp（ink 深色默认）：chrome 全中性，丰富度留给内容 ── */
+  --bg:#0b0d14;--bg2:#11141c;--bg3:#07080d;--bg4:#1a1e28;--bg5:#07080d;
+  --border:rgba(238,240,245,.08);--border2:rgba(238,240,245,.06);
+  --text:#eef0f5;--text2:#a3a9b8;--text3:#7a8296;--text4:var(--text3);--text5:var(--text2);
+  --accent:#00d4aa;--accent2:#00b899;--acc:var(--accent);--on-accent:#07120e;
+  --danger:#e5484d;--warn:#d6a94a;--ok:#4cc38a;--info:#8ab4d8;
+  --warn-bg:#171711;--warn-text:var(--warn);
+  --info-bg:#101820;--info-text:var(--info);
+  --head-bg:var(--bg2);
+  --sb-bg:var(--bg3);
+  --input-bg:var(--bg);
+  --card-shadow:var(--shadow-sm);
+  --scroll-track:var(--bg);--scroll-thumb:var(--bg4);
   /* 日志/代码块 */
-  --lb-bg:#0a0c10;--lb-text:#8fa;--lb-warn:#fa0;--lb-err:#f55;
+  --lb-bg:#07080d;--lb-text:var(--text2);--lb-warn:var(--warn);--lb-err:var(--danger);
   /* plist 树 */
-  --plist-bg:#0a0c10;--plist-border:#1e2130;
-  /* 蓝色强调 */
-  --blue-hl:#8cf;
-  /* macos 卡片 */
-  --mvc-bg:#1e2235;--mvc-border-sel:#5af;--mvc-border-idle:#333;
-  /* 成功提示框 */
-  --ok-bg:#1a2a1a;--ok-text:#6f6;
-  /* 健康检查横幅 */
-  --hc-err-bg:#2a0e0e;--hc-warn-bg:#2a2208;--hc-info-bg:#0a1a2a;
+  --plist-bg:#07080d;--plist-border:var(--border);
+  --blue-hl:var(--accent);
+  --mvc-bg:var(--bg2);--mvc-border-sel:var(--accent);--mvc-border-idle:var(--border);
+  --ok-bg:#101a15;--ok-text:var(--ok);
+  --hc-err-bg:#1c1214;--hc-warn-bg:#171711;--hc-info-bg:#101820;
 }
 [data-theme="light"]{
-  --bg:#f0f2f5;--bg2:#ffffff;--bg3:#f7f8fa;--bg4:#e8eaf0;--bg5:#e0e2e8;
-  --border:#d0d4e0;--border2:#e0e4ee;
-  --text:#1a1d2e;--text2:#4a5568;--text3:#5a7060;--text4:#9aa5b8;--text5:#6b7280;
-  --accent:#00a882;--accent2:#008f6f;
-  --head-bg:linear-gradient(135deg,#e8eaf5,#dde0f0);
-  --sb-bg:#e8eaf0;
+  --shadow-sm:0 1px 2px rgba(16,24,40,.06);
+  --shadow-md:0 4px 14px rgba(16,24,40,.10);
+  --shadow-lg:0 12px 32px rgba(16,24,40,.16);
+  --ring:0 0 0 3px rgba(0,168,130,.16);
+  --bg:#f5f7fa;--bg2:#ffffff;--bg3:#eff2f7;--bg4:#eceff4;--bg5:#eff2f7;
+  --border:rgba(17,24,39,.09);--border2:rgba(17,24,39,.06);
+  --text:#111827;--text2:#4b5565;--text3:#6b7487;--text4:var(--text3);--text5:var(--text2);
+  --accent:#007f66;--accent2:#006b56;--acc:var(--accent);--on-accent:#ffffff;
+  --danger:#c0392b;--warn:#8a6316;--ok:#167a4a;--info:#1a6abf;
+  --warn-bg:#fbf6e8;--warn-text:var(--warn);
+  --info-bg:#eef4fb;--info-text:var(--info);
+  --head-bg:var(--bg2);
+  --sb-bg:var(--bg3);
   --input-bg:#ffffff;
-  --card-shadow:0 1px 4px rgba(0,0,0,.08);
-  --scroll-track:#e8eaf0;--scroll-thumb:#c0c4d0;
-  /* 日志/代码块 — 浅色 */
-  --lb-bg:#f4f5f7;--lb-text:#2d6a4f;--lb-warn:#b45309;--lb-err:#c0392b;
-  /* plist 树 — 浅色 */
-  --plist-bg:#f4f5f7;--plist-border:#d0d4e0;
-  /* 蓝色强调 — 浅色 */
-  --blue-hl:#1a6abf;
-  /* macos 卡片 — 浅色 */
-  --mvc-bg:#eef0f8;--mvc-border-sel:#1a6abf;--mvc-border-idle:#c8cce0;
-  /* 成功提示框 — 浅色 */
-  --ok-bg:#e6f4ea;--ok-text:#1e6b3a;
-  /* 健康检查横幅 — 浅色 */
-  --hc-err-bg:#fce8e8;--hc-warn-bg:#fff4e0;--hc-info-bg:#e8f0fc;
+  --card-shadow:var(--shadow-sm);
+  --scroll-track:var(--bg3);--scroll-thumb:#cbd2dd;
+  --lb-bg:#f4f6f8;--lb-text:var(--text2);--lb-warn:var(--warn);--lb-err:var(--danger);
+  --plist-bg:#f4f6f8;--plist-border:var(--border);
+  --blue-hl:var(--accent);
+  --mvc-bg:var(--bg3);--mvc-border-sel:var(--accent);--mvc-border-idle:var(--border);
+  --ok-bg:#e9f5ee;--ok-text:var(--ok);
+  --hc-err-bg:#fbeeec;--hc-warn-bg:#fbf6e8;--hc-info-bg:#eef4fb;
 }
-body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;transition:background .2s,color .2s}
-header{background:var(--head-bg);padding:13px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
-header h1{font-size:1.3rem;font-weight:700;color:var(--text)}
-.bv{background:#6060ff;color:#fff;padding:2px 8px;border-radius:4px;font-size:.7rem;font-weight:700}
-.bg{background:var(--accent);color:#000;padding:2px 8px;border-radius:4px;font-size:.7rem;font-weight:700}
-.layout{display:flex;height:calc(100vh - 53px)}
-.sidebar{width:200px;min-height:0;background:var(--bg3);border-right:1px solid var(--border);padding:8px 0 50px 0;flex-shrink:0;overflow-y:auto}
-.ng{padding:5px 15px 2px;font-size:.66rem;color:var(--text4);text-transform:uppercase;letter-spacing:.07em;margin-top:4px}
-.ni{display:flex;align-items:center;gap:8px;padding:8px 16px;cursor:pointer;color:var(--text2);font-size:.85rem;transition:.15s;border-left:3px solid transparent}
+body{font-family:var(--font-ui);font-optical-sizing:auto;background:var(--bg);color:var(--text);min-height:100vh;
+  line-height:1.6;letter-spacing:0;line-break:strict;font-variant-numeric:tabular-nums;
+  transition:background-color var(--dur-theme) var(--ease-out),color var(--dur-theme) var(--ease-out)}
+header{background:var(--head-bg);height:56px;padding:0 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px}
+header h1{font-size:1.125rem;font-weight:600;color:var(--text);letter-spacing:0;line-height:1.3;text-wrap:balance}
+.bv{color:var(--text3);font-family:var(--mono);font-size:.75rem;font-weight:400;border:1px solid var(--border);border-radius:4px;padding:4px 8px}
+.bg{color:var(--accent);font-family:var(--mono);font-size:.75rem;font-weight:400;border:1px solid var(--border);border-radius:4px;padding:4px 8px}
+.layout{display:flex;height:calc(100vh - 56px)}
+.sidebar{width:256px;min-height:0;background:var(--bg3);border-right:1px solid var(--border);padding:8px 0 48px 0;flex-shrink:0;overflow-y:auto}
+.ng{padding:4px 16px;font-family:var(--mono);font-size:.75rem;color:var(--text3);letter-spacing:0;margin-top:24px}
+.ng+.ni{margin-top:8px}
+.ni{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 16px;cursor:pointer;color:var(--text2);font-size:.875rem;border-left:3px solid transparent;
+  transition:background-color var(--dur-ui) var(--ease-out),color var(--dur-ui) var(--ease-out),border-left-color var(--dur-ui) var(--ease-out)}
 .ni:hover{background:var(--bg4);color:var(--text);border-left-color:var(--border)}
-.ni.active{background:var(--bg4);color:var(--accent);border-left-color:var(--accent)}
-.ni .ic{font-size:.95rem;width:16px;text-align:center}
-.main{flex:1;min-height:0;overflow-y:auto;padding:20px}
-.card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:var(--card-shadow)}
-.card h2{font-size:.92rem;font-weight:700;color:var(--text);margin-bottom:12px;display:flex;align-items:center;gap:7px}
+.ni.active{background:var(--bg4);color:var(--text);border-left-color:var(--accent)}
+.ni .ic{width:16px;height:16px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;color:var(--text3)}
+.ni.active .ic{color:var(--accent)}
+.main{flex:1;min-height:0;overflow-y:auto;padding:24px}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:var(--card-shadow)}
+.card h2{font-size:.875rem;font-weight:600;color:var(--text);margin-bottom:12px;display:flex;align-items:center;gap:8px;letter-spacing:0}
+.card h2 .i,.card h3 .i{width:16px;height:16px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;color:var(--text3)}
 .tc{display:none}.tc.active{display:block}
-.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border:none;border-radius:6px;cursor:pointer;font-size:.82rem;font-weight:600;transition:.15s}
-.bp{background:var(--accent);color:#000}.bp:hover{background:var(--accent2)}
-.bd{background:#e55;color:#fff}.bd:hover{background:#c44}
-.bs{background:var(--bg4);color:var(--text5)}.bs:hover{background:var(--border);color:var(--text)}
-.bw{background:#f90;color:#000}.bw:hover{background:#e80}
-.bi{background:#39f;color:#fff}.bi:hover{background:#28d}
-.sm{padding:4px 8px;font-size:.76rem}
+/* 按钮：明确属性 + 按压反馈 */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.875rem;font-weight:500;font-family:inherit;line-height:1.25;white-space:nowrap;text-align:center;
+  transition:transform var(--dur-press) var(--ease-out),background-color var(--dur-ui) var(--ease-out),color var(--dur-ui) var(--ease-out)}
+.btn:not(:disabled):active{transform:scale(.97)}
+.btn .i{width:16px;height:16px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.bp{background:var(--accent);color:var(--on-accent);border-color:transparent;box-shadow:var(--shadow-sm)}.bp:hover{background:var(--accent2)}
+.bd{background:transparent;color:var(--danger);border-color:var(--border)}.bd:hover{background:var(--hc-err-bg)}
+.bs{background:var(--bg4);color:var(--text2);border-color:var(--border)}.bs:hover{background:var(--bg3);color:var(--text)}
+.bw{background:transparent;color:var(--warn);border-color:var(--border)}.bw:hover{background:var(--warn-bg)}
+.bi{background:transparent;color:var(--info);border-color:var(--border)}.bi:hover{background:var(--info-bg)}
+.sm{padding:4px 8px;font-size:.75rem}
+.btn.sm .i{width:14px;height:14px}
+.btn.sm.ico{padding:4px;width:28px;height:28px;justify-content:center}
+.btn:focus-visible{outline:none;box-shadow:var(--ring)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
-input,select,textarea{background:var(--input-bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 9px;font-size:.84rem;width:100%;transition:background .2s,color .2s}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
-label{font-size:.78rem;color:var(--text3);display:block;margin-bottom:3px}
-.fr{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px}
-.fr3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px;margin-bottom:11px}
-.fg{margin-bottom:11px}
-.g2{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
-.g3{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px}
-.ic-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px}
-.ic-card h3{font-size:.86rem;color:var(--text);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.ic-card p{font-size:.74rem;color:var(--text3);flex:1}
-.ic-card .sub{font-size:.68rem;color:var(--text4)}
-.BI{background:#00d4aa22;color:#00d4aa;border:1px solid #00d4aa44;padding:2px 5px;border-radius:4px;font-size:.66rem}
-.BM{background:#e5555522;color:#e55;border:1px solid #e5555544;padding:2px 5px;border-radius:4px;font-size:.66rem}
-.BR{background:#f9044422;color:#fa0;border:1px solid #f9044444;padding:2px 5px;border-radius:4px;font-size:.66rem}
-.pw{background:var(--bg);border-radius:999px;height:6px;overflow:hidden;margin:3px 0}
-.pb{height:100%;background:var(--accent);transition:width .3s;border-radius:999px}
-.tree{font-family:monospace;font-size:.77rem;color:var(--text5)}
-.ti{padding:2px 0 2px 14px;border-left:1px solid var(--bg4)}
-.td{color:#7af}.tf{color:var(--text5)}
-.lb{background:var(--lb-bg);border:1px solid var(--plist-border);border-radius:6px;padding:10px;font-family:monospace;font-size:.73rem;height:280px;overflow-y:auto;color:var(--lb-text)}
+input,select,textarea{background:var(--input-bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.875rem;font-family:inherit;width:100%;
+  transition:border-color var(--dur-ui) var(--ease-out),box-shadow var(--dur-ui) var(--ease-out),background-color var(--dur-theme) var(--ease-out)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
+label{font-size:.75rem;color:var(--text3);display:block;margin-bottom:4px;font-family:var(--mono)}
+.fr{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.fr3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px}
+.fg{margin-bottom:12px}
+.g2{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.ic-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.ic-card h3{font-size:.875rem;font-weight:500;color:var(--text);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ic-card p{font-size:.75rem;color:var(--text3);flex:1;line-height:1.6}
+.ic-card .sub{font-size:.75rem;color:var(--text3);font-family:var(--mono)}
+/* 签名细节：等宽 keycap 承载 plist 键名与元信息，安静无发光 */
+.BI,.BM,.BR{font-family:var(--mono);font-size:.75rem;font-weight:400;background:var(--bg4);border:1px solid var(--border);border-radius:4px;padding:0 4px}
+.BI{color:var(--accent)}.BM{color:var(--danger)}.BR{color:var(--warn)}
+.pw{background:var(--bg4);border-radius:4px;height:6px;overflow:hidden;margin:4px 0}
+.pb{height:100%;background:var(--accent);border-radius:3px;transition:width var(--dur-ui) var(--ease-out)}
+.tree{font-family:var(--mono);font-size:.75rem;color:var(--text2);line-height:1.7}
+.ti{padding:4px 0 4px 16px;border-left:1px solid var(--border)}
+.td{color:var(--text2)}.tf{color:var(--text3)}
+.lb{background:var(--lb-bg);border:1px solid var(--plist-border);border-radius:8px;padding:12px;font-family:var(--mono);font-size:.75rem;line-height:1.6;height:280px;overflow-y:auto;color:var(--lb-text)}
 .lb .lW{color:var(--lb-warn)}.lb .lE{color:var(--lb-err)}.lb .lI{color:var(--lb-text)}
-.pk{color:#7af}.pv{color:#fa8}.pt{color:#0d8}.pf{color:#f66}.pd{color:#a8f}
+/* plist 值类型色：内容内的「moment」，每种颜色都有含义，chrome 保持中性 */
+.pk{font-family:var(--mono);color:var(--text);background:var(--bg4);border:1px solid var(--border);border-radius:4px;padding:0 4px}
+.pv{color:var(--text2)}.pt{color:var(--ok)}.pf{color:var(--danger)}.pd{color:var(--text3)}
 .ps{margin-left:16px}
-#tc{position:fixed;top:12px;right:12px;z-index:9999;display:flex;flex-direction:column;gap:6px}
-.t{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:.82rem;max-width:320px;animation:si .2s}
-.t.success{border-color:#00d4aa44;color:#00d4aa}
-.t.error{border-color:#e5555544;color:#e55}
-.t.warn{border-color:#f9044444;color:#fa0}
-@keyframes si{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
-.tag{background:var(--bg4);border-radius:4px;padding:2px 7px;font-size:.76rem;color:var(--text5);cursor:pointer;display:inline-block}
-.tag:hover{background:var(--border)}
-.dv{border:none;border-top:1px solid var(--border);margin:12px 0}
-.sb{position:fixed;bottom:0;left:0;right:0;background:var(--sb-bg);border-top:1px solid var(--border2);padding:3px 13px;font-size:.73rem;color:var(--text4);display:flex;gap:12px}
-.sb span{color:var(--accent)}
-.aw{background:#1a1500;border:1px solid #f9044433;border-radius:7px;padding:10px 13px;color:#fa0;font-size:.8rem;margin-bottom:11px}
-.ai{background:#001a1a;border:1px solid #00d4aa33;border-radius:7px;padding:10px 13px;color:#00d4aa;font-size:.8rem;margin-bottom:11px}
-[data-theme="light"] .aw{background:#fff8e0;border-color:#f9c74433;color:#b45309}
-[data-theme="light"] .ai{background:#e8faf6;border-color:#00a88233;color:#006b52}
-table.dt{width:100%;border-collapse:collapse;font-size:.78rem}
-table.dt th{color:#7af;text-align:left;padding:5px 7px;border-bottom:1px solid var(--border)}
-table.dt td{padding:5px 7px;border-bottom:1px solid var(--border2);color:var(--text5);vertical-align:top}
-table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
-.ci{display:flex;align-items:center;gap:7px;cursor:pointer;color:var(--text);font-size:.8rem;background:var(--bg3);padding:6px 9px;border-radius:6px}
+#tc{position:fixed;top:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px}
+/* toast：用可中断的 transition 而非 keyframes；从右侧进，与右侧定位一致 */
+.t{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px 16px;font-size:.875rem;max-width:320px;
+  box-shadow:var(--shadow-md);opacity:1;transform:translateX(0);
+  transition:transform var(--dur-toast) var(--ease-toast),opacity var(--dur-toast) var(--ease-toast)}
+@starting-style{.t{opacity:0;transform:translateX(30px)}}
+.t.success{border-color:var(--ok);color:var(--ok)}
+.t.error{border-color:var(--danger);color:var(--danger)}
+.t.warn{border-color:var(--warn);color:var(--warn)}
+.tag{background:var(--bg4);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-size:.75rem;font-family:var(--mono);color:var(--text2);cursor:pointer;display:inline-block;
+  transition:background-color var(--dur-ui) var(--ease-out)}
+.tag:hover{background:var(--bg3)}
+.dv{border:none;border-top:1px solid var(--border);margin:16px 0}
+.sb{position:fixed;bottom:0;left:0;right:0;background:var(--sb-bg);border-top:1px solid var(--border2);padding:4px 16px;font-size:.75rem;font-family:var(--mono);color:var(--text3);display:flex;gap:16px}
+.sb span{color:var(--text)}
+.aw{background:var(--warn-bg);border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:8px;padding:12px 16px;color:var(--warn);font-size:.875rem;margin-bottom:12px}
+.ai{background:var(--info-bg);border:1px solid var(--border);border-left:3px solid var(--info);border-radius:8px;padding:12px 16px;color:var(--info);font-size:.875rem;margin-bottom:12px}
+table.dt{width:100%;border-collapse:collapse;font-size:.75rem;font-family:var(--mono);font-variant-numeric:tabular-nums}
+table.dt th{color:var(--text3);font-weight:400;text-align:left;padding:8px;border-bottom:1px solid var(--border)}
+table.dt td{padding:8px;border-bottom:1px solid var(--border2);color:var(--text2);vertical-align:top}
+table.dt td:first-child{color:var(--text);white-space:nowrap}
+.ci{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text2);font-size:.875rem;background:var(--bg3);border:1px solid var(--border);padding:8px 12px;border-radius:8px}
 .ci input[type=checkbox]{width:auto;accent-color:var(--accent)}
 /* 主题切换按钮 */
-#theme-btn{margin-left:auto;background:var(--bg4);border:1px solid var(--border);color:var(--text2);border-radius:20px;padding:4px 12px;cursor:pointer;font-size:.78rem;display:flex;align-items:center;gap:5px;transition:.15s}
-#theme-btn:hover{border-color:var(--accent);color:var(--accent)}
-::-webkit-scrollbar{width:5px;height:5px}
+#theme-btn{margin-left:auto;background:var(--bg4);border:1px solid var(--border);color:var(--text2);border-radius:8px;padding:4px 12px;cursor:pointer;font-size:.75rem;font-family:var(--mono);display:flex;align-items:center;gap:8px;
+  transition:transform var(--dur-press) var(--ease-out),border-color var(--dur-ui) var(--ease-out),color var(--dur-ui) var(--ease-out)}
+#theme-btn:active{transform:scale(.97)}
+#theme-btn:hover{border-color:var(--accent);color:var(--text)}
+::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-track{background:var(--scroll-track)}
-::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:3px}
-@media(max-width:680px){.layout{flex-direction:column}.sidebar{width:100%;border-right:none;display:flex;overflow-x:auto;padding:0;border-bottom:1px solid var(--border)}.ng{display:none}.ni{flex-direction:column;gap:1px;padding:7px 11px;font-size:.68rem;border-left:none;border-bottom:3px solid transparent;white-space:nowrap}.ni.active{border-bottom-color:var(--accent);border-left:none}}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:4px}
+@media(max-width:680px){.layout{flex-direction:column;height:auto}.sidebar{width:100%;border-right:none;display:flex;overflow-x:auto;padding:0;border-bottom:1px solid var(--border)}.ng{display:none}.ni{flex-direction:column;gap:4px;padding:8px 12px;font-size:.75rem;border-left:none;border-bottom:3px solid transparent;white-space:nowrap}.ni.active{border-bottom-color:var(--accent);border-left:none}.main{padding:16px}}
 /* ── 鸣谢卡片 ── */
-.credit-card{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:18px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;transition:border .2s,box-shadow .2s}
-.credit-card:hover{border-color:var(--accent);box-shadow:0 0 12px rgba(0,168,130,.15)}
-.credit-avatar{width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid var(--border)}
-.credit-name{font-size:.95rem;font-weight:700;color:var(--text)}
-.credit-desc{font-size:.77rem;color:var(--text3);line-height:1.5}
-.credit-link{font-size:.78rem;color:#4a9eff;text-decoration:none;word-break:break-all}
+.credit-card{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:20px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;
+  transition:border-color var(--dur-ui) var(--ease-out),box-shadow var(--dur-ui) var(--ease-out)}
+.credit-card:hover{border-color:var(--text3);box-shadow:var(--shadow-md)}
+.credit-avatar{width:72px;height:72px;border-radius:12px;object-fit:cover;border:1px solid var(--border)}
+.credit-name{font-size:.875rem;font-weight:600;color:var(--text);letter-spacing:0}
+.credit-desc{font-size:.75rem;color:var(--text3);line-height:1.6}
+.credit-link{font-size:.75rem;font-family:var(--mono);color:var(--accent);text-decoration:none;word-break:break-all}
 .credit-link:hover{text-decoration:underline}
-[data-theme="light"] .credit-link{color:#1a6abf}
+/* 触屏设备不触发 hover 动效（apple-design: 触屏 tap 会误触发 sticky hover） */
+@media (hover:hover) and (pointer:fine){
+  .ci{transition:background-color var(--dur-ui) var(--ease-out)}
+  .ci:hover{background:var(--bg4)}
+}
+/* 减少动态效果：保留透明度/颜色过渡，去掉位移与缩放 */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important}
+  .btn:not(:disabled):active,#theme-btn:active{transform:none}
+  .t{transition:opacity 200ms ease}
+  @starting-style{.t{opacity:0;transform:none}}
+  .ni,.btn,input,select,textarea,#theme-btn,.credit-card,.tag,.pb{transition-duration:.01ms}
+}
+/* ── 选择框：自定义下拉（原生 select 保留为逻辑载体，隐藏但可读写） ── */
+.hs{position:relative;display:block;width:100%;font-family:inherit}
+.hs-native{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0;pointer-events:none;z-index:-1}
+.hs-trigger{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;background:var(--input-bg);color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-family:inherit;font-size:.875rem;font-weight:400;line-height:1.25;text-align:left;
+  transition:border-color var(--dur-ui) var(--ease-out),box-shadow var(--dur-ui) var(--ease-out),background-color var(--dur-theme) var(--ease-out)}
+.hs-trigger:focus-visible{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
+.hs-open .hs-trigger{border-color:var(--accent);box-shadow:var(--ring)}
+.hs-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hs-label.ph,.hs-empty{color:var(--text3)}
+.hs-caret{width:16px;height:16px;flex-shrink:0;stroke:var(--text3);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;
+  transition:transform var(--dur-ui) var(--ease-out)}
+.hs-open .hs-caret{transform:rotate(180deg)}
+.hs.is-disabled{opacity:.4}
+.hs.is-disabled .hs-trigger{cursor:not-allowed}
+.hs-panel{display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:100%;max-width:min(420px,90vw);max-height:280px;overflow-y:auto;padding:4px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow-md);z-index:60}
+.hs-open .hs-panel{display:block;opacity:1;transform:translateY(0);
+  transition:opacity var(--dur-ui) var(--ease-out),transform var(--dur-ui) var(--ease-out)}
+@starting-style{.hs-open .hs-panel{opacity:0;transform:translateY(-4px)}}
+.hs-opt{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:.875rem;color:var(--text2);line-height:1.25}
+.hs-opt.cur{background:var(--bg4);color:var(--text)}
+.hs-check{width:14px;height:14px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.hs-opt.sel .hs-check{opacity:1}
+.hs-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hs-opt.sel{color:var(--accent)}
+@media (hover:hover) and (pointer:fine){
+  .hs-opt:hover,.hs-opt.cur{background:var(--bg4);color:var(--text)}
+  .hs-trigger:hover{border-color:var(--accent)}
+}
+@media (prefers-reduced-motion:reduce){
+  .hs-trigger,.hs-caret,.hs-open .hs-panel{transition-duration:.01ms}
+  .hs-open .hs-caret{transform:none}
+  @starting-style{.hs-open .hs-panel{opacity:0;transform:none}}
+}
+/* ── A: 内容限宽 + 卡片标题层级 + 系统状态指标化 ── */
+.tc.active{max-width:1080px;margin:0 auto}
+.card h2{padding-bottom:10px;border-bottom:1px solid var(--border)}
+#si-dir,#si-free,#si-py,#si-kexts,#si-efis,#si-acpi{
+  border:0;background:transparent;box-shadow:none;border-radius:0;padding:0;
+  font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#si-free,#si-py{font-size:1rem;color:var(--text);line-height:1.5}
+#si-dir{font-size:.8rem;color:var(--text3);line-height:1.5}
+#si-kexts,#si-efis,#si-acpi{font-size:1.5rem;font-weight:600;color:var(--text);line-height:1.3}
+#si-dir:focus,#si-free:focus,#si-py:focus,#si-kexts:focus,#si-efis:focus,#si-acpi:focus{box-shadow:var(--ring)}
+#theme-btn{width:32px;height:32px;padding:0;justify-content:center}
+#theme-btn .i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;margin:0;vertical-align:middle}
+/* ── B: 侧栏筛选 + 分组折叠 ── */
+#nav-filter{position:sticky;top:0;z-index:2;display:block;width:calc(100% - 24px);margin:4px 12px 12px;padding:6px 10px;font-size:.8rem}
+.ng{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.ng:hover{color:var(--text2)}
+.ng::after{content:"";width:6px;height:6px;flex-shrink:0;border-right:1.5px solid var(--text3);border-bottom:1.5px solid var(--text3);transform:rotate(45deg);
+  transition:transform var(--dur-ui) var(--ease-out)}
+.ng.collapsed::after{transform:rotate(-45deg)}
+.ni.nav-hidden,.ng.nav-hidden{display:none}
+@media(max-width:680px){
+  .ng,.ng::after,#nav-filter{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .ng::after{transition-duration:.01ms}
+}
+/* ── 品牌图标 ── */
+.brand{width:28px;height:28px;border-radius:7px;flex-shrink:0;display:block}
+/* ── Liquid Glass：半透明材质 + 环境折射 + 边缘高光 + 圆滑控件 ──
+   纯追加覆盖，原有动画声明与 JS 逻辑零改动 */
+:root{
+  --glass-blur:blur(18px) saturate(160%);
+  --glass-btn-blur:blur(8px) saturate(140%);
+  --glass-surface:rgba(22,26,36,.62);
+  --glass-chrome:rgba(15,18,26,.62);
+  --glass-side:rgba(12,15,22,.56);
+  --glass-float:rgba(28,33,44,.80);
+  --glass-input:rgba(255,255,255,.045);
+  --glass-btn:rgba(255,255,255,.07);
+  --glass-btn-faint:rgba(255,255,255,.03);
+  --glass-border:rgba(255,255,255,.12);
+  --glass-hi:rgba(255,255,255,.13);
+  --glass-hi-grad:rgba(255,255,255,.09);
+  --glass-hi-bp:rgba(255,255,255,.16);
+  --glass-nav-hover:rgba(255,255,255,.055);
+  --glass-nav-active:rgba(0,212,170,.13);
+  --glass-nav-border:rgba(0,212,170,.30);
+  --glass-shadow:0 10px 30px rgba(0,0,0,.26);
+  --glass-glow-a:rgba(0,212,170,.10);
+  --glass-glow-b:rgba(94,124,226,.09);
+}
+[data-theme="light"]{
+  --glass-surface:rgba(255,255,255,.66);
+  --glass-chrome:rgba(255,255,255,.72);
+  --glass-side:rgba(247,249,253,.62);
+  --glass-float:rgba(255,255,255,.86);
+  --glass-input:rgba(255,255,255,.55);
+  --glass-btn:rgba(255,255,255,.62);
+  --glass-btn-faint:rgba(255,255,255,.30);
+  --glass-border:rgba(255,255,255,.85);
+  --glass-hi:rgba(255,255,255,.50);
+  --glass-hi-grad:rgba(255,255,255,.14);
+  --glass-hi-bp:rgba(255,255,255,.28);
+  --glass-nav-hover:rgba(255,255,255,.55);
+  --glass-nav-active:rgba(0,127,102,.10);
+  --glass-nav-border:rgba(0,127,102,.22);
+  --glass-shadow:0 10px 30px rgba(16,24,40,.09);
+  --glass-glow-a:rgba(0,127,102,.08);
+  --glass-glow-b:rgba(90,130,220,.07);
+}
+/* 环境光晕：给玻璃层背后一层可折射的柔和底色，固定不随内容滚动 */
+body{background-image:radial-gradient(1100px 620px at 8% -12%,var(--glass-glow-a),transparent 62%),
+                      radial-gradient(900px 700px at 102% 8%,var(--glass-glow-b),transparent 60%);
+  background-attachment:fixed}
+/* 大面积玻璃：chrome + 卡片 + 浮层 */
+header,.sb{background:var(--glass-chrome);border-color:var(--glass-border);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+header{box-shadow:inset 0 -1px 0 var(--glass-hi)}
+.sidebar{background:var(--glass-side);border-right-color:var(--glass-border);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.card{background:var(--glass-surface);border-color:var(--glass-border);border-radius:20px;
+  box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.card h2{border-bottom-color:var(--glass-border)}
+.hs-panel,.t{background:var(--glass-float);border-color:var(--glass-border);border-radius:14px;
+  box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+/* 按钮：胶囊 + 镜面渐变 + 内高光 */
+.btn{border-radius:999px;
+  background-image:linear-gradient(180deg,var(--glass-hi-grad),transparent 60%);
+  box-shadow:inset 0 1px 0 var(--glass-hi),var(--shadow-sm);
+  -webkit-backdrop-filter:var(--glass-btn-blur);backdrop-filter:var(--glass-btn-blur)}
+.btn.bs{background-color:var(--glass-btn)}
+.btn.bd,.btn.bw,.btn.bi{background-color:var(--glass-btn-faint)}
+.btn.bs:hover{background-color:var(--glass-btn);color:var(--text)}
+.btn.bd:hover,.btn.bw:hover,.btn.bi:hover{background-color:var(--glass-btn)}
+.bp:hover,.bs:hover,.bd:hover,.bw:hover,.bi:hover{background-image:linear-gradient(180deg,var(--glass-hi-grad),transparent 60%)}
+/* 主按钮：实色 accent，只留 1px 细高光，避免大面积镜面渐变形成「果冻条」 */
+.btn.bp{background-image:none;box-shadow:inset 0 1px 0 var(--glass-hi-bp),var(--shadow-sm);
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.btn.bp:hover{background-image:none}
+.btn.sm.ico{border-radius:50%}
+#theme-btn{border-radius:50%}
+/* 其余控件圆滑 */
+input,select,textarea,.hs-trigger{border-radius:12px;background-color:var(--glass-input)}
+#nav-filter{border-radius:999px}
+.hs-opt{border-radius:8px}
+.tag,.bv,.bg{border-radius:999px}
+.ic-card,.ci,.lb,.credit-card,.aw,.ai{border-radius:14px}
+.credit-avatar{border-radius:16px}
+/* 侧栏功能键：圆滑胶囊 + 玻璃选中态（折叠/筛选逻辑不变） */
+.ni{margin:2px 10px;padding:4px 12px;border-radius:10px;border-left-color:transparent}
+.ng+.ni{margin-top:6px}
+.ni:hover{border-left-color:transparent;background:var(--glass-nav-hover)}
+.ni.active{border-left-color:transparent;background:var(--glass-nav-active);
+  box-shadow:inset 0 0 0 1px var(--glass-nav-border),inset 0 1px 0 var(--glass-hi)}
+.ng{margin:20px 10px 4px;padding:4px 12px;border-radius:8px}
+.ng:hover{background:var(--glass-nav-hover)}
+#nav-filter{margin:4px 10px 12px}
+@media(max-width:680px){
+  .ni{margin:0 4px;border-radius:10px}
+  .ng+.ni{margin-top:0}
+  .ni.active{box-shadow:inset 0 0 0 1px var(--glass-nav-border)}
+}
 </style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 16l4-4 3 3 5-6"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 8V6h6l2 2h9v3M3 8l2 11h16l-2-8H6"/></symbol>
+<symbol id="i-folder-tree" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v3M3 6v13h18M7 19v-6h6"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6"/></symbol>
+<symbol id="i-package" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M20 6a6 6 0 0 1-8.5 7.5L6 19l-2-2 5.5-5.5A6 6 0 0 1 17 3l-3 3 2 2 3-3z"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 20h20"/></symbol>
+<symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 4 4l1 6a2 2 0 0 1-3 1l-3-3H8l-3 3a2 2 0 0 1-3-1l1-6a4 4 0 0 1 4-4z"/><path d="M8 12v3M6.5 13.5h3M16 12h.01M18 14h.01"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+<symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="m14 6 4 4"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h13l3 3v15H4z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-hard-drive" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 14h18M7 17h.01M10 17h.01"/></symbol>
+<symbol id="i-bug" viewBox="0 0 24 24"><rect x="7" y="8" width="10" height="12" rx="5"/><path d="M9 8V5h6v3M3 12h4M17 12h4M4 6l3 3M20 6l-3 3M4 19l3-3M20 19l-3-3"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7a8 8 0 0 0-14-3L3 7M4 17a8 8 0 0 0 14 3l3-3"/><path d="M3 3v4h4M21 21v-4h-4"/></symbol>
+<symbol id="i-activity" viewBox="0 0 24 24"><path d="M2 12h5l3-7 4 14 3-7h5"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 17V5M7 9l5-5 5 5M4 20h16"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5"/></symbol>
+<symbol id="i-file-code" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M10 12l-2 2 2 2M14 12l2 2-2 2"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v14a3 3 0 0 0-3-3H4zM20 4h-3a3 3 0 0 0-3 3v14a3 3 0 0 1 3-3h3z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 9v5M12 18h.01"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z"/></symbol>
+<symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6h4l10 12h4M17 3l4 3-4 3M3 18h4l3-4M14 9l3-3h4M17 21l4-3-4-3"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></symbol>
+<symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 4H9z"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+<symbol id="i-wand" viewBox="0 0 24 24"><path d="m3 21 12-12M15 4V2M15 10V8M13 6h-2M19 6h2M19 9l2-2M9 19l-2 2"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 20V4M6 10l6-6 6 6"/></symbol>
+<symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9a4 4 0 0 1 0 6"/></symbol>
+<symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+<symbol id="i-party" viewBox="0 0 24 24"><path d="m3 21 7-14 7 7z"/><path d="M14 3h.01M20 7h.01M19 13h.01M8 3h.01"/></symbol>
+<symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+</defs></svg>
+
 <header>
-  <span style="font-size:1.4rem">🍎</span>
+  <img class="brand" src="/Image/logo-64.png" alt="" width="28" height="28">
   <h1>Hackintosh EFI Configurator</h1>
   <span class="bg">OpenCore</span>
   <span class="bv">v2.0</span>
-  <button id="theme-btn" onclick="toggleTheme()">🌙 深色</button>
+  <button id="theme-btn" onclick="toggleTheme()" aria-label="切换主题"><svg class="i"><use href="#i-moon"></use></svg></button>
 </header>
 
 <div class="layout">
 <nav class="sidebar">
+  <input id="nav-filter" placeholder="筛选功能…" oninput="filterNav()" autocomplete="off" aria-label="筛选功能">
   <div class="ng">概览</div>
-  <div class="ni active" data-tab="dashboard" onclick="nav('dashboard',this)"><span class="ic">📊</span>概览</div>
-  <div class="ni" data-tab="wizard" onclick="nav('wizard',this)"><span class="ic">🧙</span>平台向导</div>
-  <div class="ni" data-tab="quickstart" onclick="nav('quickstart',this)"><span class="ic">⚡</span>快速启动</div>
+  <div class="ni active" data-tab="dashboard" onclick="nav('dashboard',this)"><svg class="ic"><use href="#i-chart"></use></svg>概览</div>
+  <div class="ni" data-tab="wizard" onclick="nav('wizard',this)"><svg class="ic"><use href="#i-wand"></use></svg>平台向导</div>
+  <div class="ni" data-tab="quickstart" onclick="nav('quickstart',this)"><svg class="ic"><use href="#i-zap"></use></svg>快速启动</div>
   <div class="ng">EFI 构建</div>
-  <div class="ni" data-tab="efi"  onclick="nav('efi',this)"> <span class="ic">📁</span>EFI 结构</div>
-  <div class="ni" data-tab="oc"   onclick="nav('oc',this)">  <span class="ic">🔧</span>OpenCore .efi</div>
-  <div class="ni" data-tab="kext" onclick="nav('kext',this)"><span class="ic">📦</span>Kext</div>
-  <div class="ni" data-tab="acpi" onclick="nav('acpi',this)"><span class="ic">📋</span>ACPI / SSDT</div>
-  <div class="ni" data-tab="drv"  onclick="nav('drv',this)"> <span class="ic">🔌</span>Drivers</div>
-  <div class="ni" data-tab="gpu"  onclick="nav('gpu',this)"> <span class="ic">🎮</span>GPU 配置</div>
-  <div class="ni" data-tab="smbios" onclick="nav('smbios',this)"><span class="ic">🖥️</span>SMBIOS</div>
-  <div class="ni" data-tab="ba"     onclick="nav('ba',this)">    <span class="ic">🚀</span>Boot Args</div>
+  <div class="ni" data-tab="efi"  onclick="nav('efi',this)"> <svg class="ic"><use href="#i-folder"></use></svg>EFI 结构</div>
+  <div class="ni" data-tab="oc"   onclick="nav('oc',this)">  <svg class="ic"><use href="#i-wrench"></use></svg>OpenCore .efi</div>
+  <div class="ni" data-tab="kext" onclick="nav('kext',this)"><svg class="ic"><use href="#i-package"></use></svg>Kext</div>
+  <div class="ni" data-tab="acpi" onclick="nav('acpi',this)"><svg class="ic"><use href="#i-clipboard"></use></svg>ACPI / SSDT</div>
+  <div class="ni" data-tab="drv"  onclick="nav('drv',this)"> <svg class="ic"><use href="#i-plug"></use></svg>Drivers</div>
+  <div class="ni" data-tab="gpu"  onclick="nav('gpu',this)"> <svg class="ic"><use href="#i-gamepad"></use></svg>GPU 配置</div>
+  <div class="ni" data-tab="smbios" onclick="nav('smbios',this)"><svg class="ic"><use href="#i-monitor"></use></svg>SMBIOS</div>
+  <div class="ni" data-tab="ba"     onclick="nav('ba',this)">    <svg class="ic"><use href="#i-terminal"></use></svg>Boot Args</div>
   <div class="ng">其他</div>
-  <div class="ni" data-tab="macos"    onclick="nav('macos',this)">   <span class="ic">💿</span>macOS 镜像</div>
-  <div class="ni" onclick="openEditor()" style="color:var(--accent)">   <span class="ic">✏️</span>EFI 编辑器 ↗</div>
-  <div class="ni" data-tab="log"      onclick="nav('log',this)">     <span class="ic">📋</span>日志</div>
-  <div class="ni" data-tab="settings" onclick="nav('settings',this)"><span class="ic">⚙️</span>设置</div>
-  <div class="ni" data-tab="credits"  onclick="nav('credits',this)"> <span class="ic">🌟</span>鸣谢</div>
+  <div class="ni" data-tab="macos"    onclick="nav('macos',this)">   <svg class="ic"><use href="#i-disc"></use></svg>macOS 镜像</div>
+  <div class="ni" onclick="openEditor()">   <svg class="ic"><use href="#i-pencil"></use></svg>EFI 编辑器 </div>
+  <div class="ni" data-tab="log"      onclick="nav('log',this)">     <svg class="ic"><use href="#i-clipboard"></use></svg>日志</div>
+  <div class="ni" data-tab="settings" onclick="nav('settings',this)"><svg class="ic"><use href="#i-settings"></use></svg>设置</div>
+  <div class="ni" data-tab="credits"  onclick="nav('credits',this)"> <svg class="ic"><use href="#i-star"></use></svg>鸣谢</div>
   <div class="ng">项目管理</div>
-  <div class="ni" data-tab="projects" onclick="nav('projects',this)"><span class="ic">📁</span>项目列表</div>
-  <div class="ni" data-tab="backup"   onclick="nav('backup',this)">  <span class="ic">💾</span>备份/恢复</div>
-  <div class="ni" data-tab="hardware" onclick="nav('hardware',this)"><span class="ic">🔍</span>硬件检测</div>
-  <div class="ni" data-tab="efimount" onclick="nav('efimount',this)"><span class="ic">📀</span>EFI 挂载</div>
-  <div class="ni" data-tab="loganalyze" onclick="nav('loganalyze',this)"><span class="ic">🐛</span>日志分析</div>
+  <div class="ni" data-tab="projects" onclick="nav('projects',this)"><svg class="ic"><use href="#i-folder"></use></svg>项目列表</div>
+  <div class="ni" data-tab="backup"   onclick="nav('backup',this)">  <svg class="ic"><use href="#i-save"></use></svg>备份/恢复</div>
+  <div class="ni" data-tab="hardware" onclick="nav('hardware',this)"><svg class="ic"><use href="#i-search"></use></svg>硬件检测</div>
+  <div class="ni" data-tab="efimount" onclick="nav('efimount',this)"><svg class="ic"><use href="#i-hard-drive"></use></svg>EFI 挂载</div>
+  <div class="ni" data-tab="loganalyze" onclick="nav('loganalyze',this)"><svg class="ic"><use href="#i-bug"></use></svg>日志分析</div>
 </nav>
 
 <main class="main">
 
 <!-- 概览 -->
 <div id="tab-dashboard" class="tc active">
-  <div class="card"><h2>📊 系统状态</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-chart"></use></svg>系统状态</h2>
     <div class="fr3">
       <div><label>工作目录</label><input id="si-dir" readonly></div>
       <div><label>磁盘可用</label><input id="si-free" readonly></div>
@@ -195,37 +468,37 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
       <div><label>EFI 项目</label><input id="si-efis" readonly></div>
       <div><label>SSDT 文件</label><input id="si-acpi" readonly></div>
     </div>
-    <button class="btn bs sm" onclick="loadSI()">🔄 刷新</button>
+    <button class="btn bs sm" onclick="loadSI()"><svg class="i"><use href="#i-refresh"></use></svg>刷新</button>
   </div>
-  <div class="card" id="health-card"><h2>🩺 配置健康检查 <button class="btn bs sm" onclick="loadHealth()" style="margin-left:auto">🔄 重新检查</button></h2>
+  <div class="card" id="health-card"><h2><svg class="i"><use href="#i-activity"></use></svg>配置健康检查 <button class="btn bs sm" onclick="loadHealth()" style="margin-left:auto"><svg class="i"><use href="#i-refresh"></use></svg>重新检查</button></h2>
     <div id="health-body" style="min-height:40px">
       <p style="color:var(--text4);font-size:.82rem">正在检查...</p>
     </div>
   </div>
-  <div class="card"><h2>🚦 下载任务 <button class="btn bs sm" onclick="clearTasks()" style="margin-left:auto">🗑️ 全部清除</button></h2>
-    <div id="tw"><p style="color:#446;font-size:.82rem">暂无任务</p></div>
+  <div class="card"><h2><svg class="i"><use href="#i-list"></use></svg>下载任务 <button class="btn bs sm" onclick="clearTasks()" style="margin-left:auto"><svg class="i"><use href="#i-trash"></use></svg>全部清除</button></h2>
+    <div id="tw"><p style="color:var(--text3);font-size:.82rem">暂无任务</p></div>
   </div>
-  <div class="card"><h2>⚡ 快速入口</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-zap"></use></svg>快速入口</h2>
     <div style="display:flex;flex-wrap:wrap;gap:7px">
-      <button class="btn bp" onclick="nav('wizard',q('[data-tab=wizard]'))">🧙 平台向导（新手推荐）</button>
-      <button class="btn bs" onclick="nav('oc',q('[data-tab=oc]'))">🔧 下载 OpenCore</button>
-      <button class="btn bs" onclick="nav('kext',q('[data-tab=kext]'))">📦 Kext</button>
-      <button class="btn bs" onclick="nav('acpi',q('[data-tab=acpi]'))">📋 SSDT</button>
-      <button class="btn bw" onclick="nav('macos',q('[data-tab=macos]'))">💿 macOS</button>
-      <button class="btn bi" onclick="openEditor()">✏️ EFI 编辑器 (OCAT 风格)</button>
+      <button class="btn bp" onclick="nav('wizard',q('[data-tab=wizard]'))"><svg class="i"><use href="#i-wand"></use></svg>平台向导（新手推荐）</button>
+      <button class="btn bs" onclick="nav('oc',q('[data-tab=oc]'))"><svg class="i"><use href="#i-wrench"></use></svg>下载 OpenCore</button>
+      <button class="btn bs" onclick="nav('kext',q('[data-tab=kext]'))"><svg class="i"><use href="#i-package"></use></svg>Kext</button>
+      <button class="btn bs" onclick="nav('acpi',q('[data-tab=acpi]'))"><svg class="i"><use href="#i-clipboard"></use></svg>SSDT</button>
+      <button class="btn bw" onclick="nav('macos',q('[data-tab=macos]'))"><svg class="i"><use href="#i-disc"></use></svg>macOS</button>
+      <button class="btn bi" onclick="openEditor()"><svg class="i"><use href="#i-pencil"></use></svg>EFI 编辑器 (OCAT 风格)</button>
     </div>
   </div>
 </div>
 
 <!-- 平台向导 -->
 <div id="tab-wizard" class="tc">
-  <div class="card"><h2>🧙 平台配置向导</h2>
-    <p style="font-size:.82rem;color:#8a8;margin-bottom:12px">选择平台后自动推荐 Kext / SSDT / Drivers，并一键写入 config.plist Quirks</p>
+  <div class="card"><h2><svg class="i"><use href="#i-wand"></use></svg>平台配置向导</h2>
+    <p style="font-size:.82rem;color:var(--text3);margin-bottom:12px">选择平台后自动推荐 Kext / SSDT / Drivers，并一键写入 config.plist Quirks</p>
     <div class="fr">
       <div><label>平台类型</label>
         <select id="wz-p" onchange="wzPreview()">
           <option value="">— 选择平台 —</option>
-          <optgroup label="🖥️ 台式机">
+          <optgroup label="台式机">
             <option value="desktop_intel_4_5">台式机 Intel 4/5代 (Haswell/Broadwell)</option>
             <option value="desktop_intel_6_7">台式机 Intel 6/7代 (Skylake/Kaby Lake)</option>
             <option value="desktop_intel_8_9">台式机 Intel 8/9代 (Coffee Lake/Comet Lake)</option>
@@ -234,7 +507,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
             <option value="desktop_intel_hedt">台式机 Intel HEDT (X79/X99/X299)</option>
             <option value="desktop_amd_ryzen">台式机 AMD Ryzen (Zen1~Zen4)</option>
           </optgroup>
-          <optgroup label="💻 笔记本">
+          <optgroup label="笔记本">
             <option value="laptop_intel_4_5">笔记本 Intel 4/5代 (Haswell/Broadwell)</option>
             <option value="laptop_intel_6_7">笔记本 Intel 6/7代 (Skylake/Kaby Lake)</option>
             <option value="laptop_intel_8_9">笔记本 Intel 8/9代 (Coffee Lake/Whiskey Lake)</option>
@@ -249,22 +522,22 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     <div id="wz-prev" style="display:none">
       <hr class="dv">
       <div class="fr3">
-        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 SMBIOS</h3>
+        <div><h3 style="color:var(--text2);font-size:.83rem;margin-bottom:7px">推荐 SMBIOS</h3>
           <div id="wz-sm" class="ai" style="margin:0;font-family:monospace"></div></div>
-        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 Kext</h3>
+        <div><h3 style="color:var(--text2);font-size:.83rem;margin-bottom:7px">推荐 Kext</h3>
           <div id="wz-kx" style="display:flex;flex-wrap:wrap;gap:4px"></div></div>
-        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 SSDT</h3>
+        <div><h3 style="color:var(--text2);font-size:.83rem;margin-bottom:7px">推荐 SSDT</h3>
           <div id="wz-ss" style="display:flex;flex-wrap:wrap;gap:4px"></div></div>
       </div>
       <div class="fr">
-        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">推荐 Drivers</h3>
+        <div><h3 style="color:var(--text2);font-size:.83rem;margin-bottom:7px">推荐 Drivers</h3>
           <div id="wz-dr" style="display:flex;flex-wrap:wrap;gap:4px"></div></div>
-        <div><h3 style="color:#7af;font-size:.83rem;margin-bottom:7px">Boot Args</h3>
+        <div><h3 style="color:var(--text2);font-size:.83rem;margin-bottom:7px">Boot Args</h3>
           <div id="wz-ba" class="ai" style="margin:0;font-family:monospace;font-size:.8rem"></div></div>
       </div>
       <div style="display:flex;gap:7px;flex-wrap:wrap">
-        <button class="btn bp" onclick="wzApply()">✅ 应用 Quirks + SMBIOS + Boot Args</button>
-        <button class="btn bi" onclick="wzDlAll()">⬇️ 一键下载所有推荐 Kext + SSDT</button>
+        <button class="btn bp" onclick="wzApply()"><svg class="i"><use href="#i-check"></use></svg>应用 Quirks + SMBIOS + Boot Args</button>
+        <button class="btn bi" onclick="wzDlAll()"><svg class="i"><use href="#i-chevron-down"></use></svg>一键下载所有推荐 Kext + SSDT</button>
       </div>
     </div>
   </div>
@@ -272,29 +545,29 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 
 <!-- EFI 结构 -->
 <div id="tab-efi" class="tc">
-  <div class="card"><h2>📁 创建 EFI 结构</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-folder"></use></svg>创建 EFI 结构</h2>
     <div class="fr"><div><label>项目名称</label><input id="efi-n" value="MyHackintosh"></div></div>
-    <button class="btn bp" onclick="createEFI()">🏗️ 创建 OpenCore EFI 目录结构</button>
+    <button class="btn bp" onclick="createEFI()"><svg class="i"><use href="#i-layers"></use></svg>创建 OpenCore EFI 目录结构</button>
   </div>
-  <div class="card"><h2>🗂️ EFI 目录树 <span style="flex:1"></span>
-    <button class="btn bs sm" onclick="loadEFITree()">🔄</button></h2>
-    <div id="efi-root" style="font-size:.76rem;color:#446;margin-bottom:7px"></div>
+  <div class="card"><h2><svg class="i"><use href="#i-folder-tree"></use></svg>EFI 目录树 <span style="flex:1"></span>
+    <button class="btn bs sm ico" onclick="loadEFITree()"><svg class="i"><use href="#i-refresh"></use></svg></button></h2>
+    <div id="efi-root" style="font-size:.76rem;color:var(--text3);margin-bottom:7px"></div>
     <div id="efi-tree" class="tree">加载中…</div>
   </div>
 </div>
 
 <!-- OpenCore .efi -->
 <div id="tab-oc" class="tc">
-  <div class="card"><h2>🔧 下载 OpenCore</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-wrench"></use></svg>下载 OpenCore</h2>
     <div id="oc-latest" class="ai">正在获取最新版本…</div>
     <div class="fr">
       <div><label>架构</label>
         <select id="oc-arch"><option value="X64">X64（现代 UEFI，推荐）</option><option value="IA32">IA32（旧平台）</option></select>
       </div>
     </div>
-    <button class="btn bp" onclick="dlOC()">⬇️ 下载 OpenCore Release ZIP</button>
+    <button class="btn bp" onclick="dlOC()"><svg class="i"><use href="#i-chevron-down"></use></svg>下载 OpenCore Release ZIP</button>
   </div>
-  <div class="card"><h2>📥 安装 .efi 文件到 EFI 目录</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-download"></use></svg>安装 .efi 文件到 EFI 目录</h2>
     <div class="aw">需先下载 OpenCore 并创建 EFI 结构</div>
     <div class="fg"><label>目标 EFI 项目根目录</label>
       <input id="oc-tgt" placeholder="例: C:\Users\xxx\HackintoshEFI\EFI\MyHackintosh"></div>
@@ -307,39 +580,39 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     <label class="ci" style="width:fit-content;margin-bottom:10px">
       <input type="checkbox" id="oc-res"> 同时复制 Resources（图形化菜单资源）
     </label>
-    <button class="btn bp" onclick="installOC()">📋 安装到 EFI 目录</button>
+    <button class="btn bp" onclick="installOC()"><svg class="i"><use href="#i-clipboard"></use></svg>安装到 EFI 目录</button>
   </div>
 </div>
 
 <!-- Kext -->
 <div id="tab-kext" class="tc">
-  <div class="card"><h2>📦 Kext 目录 <span style="flex:1"></span>
+  <div class="card"><h2><svg class="i"><use href="#i-package"></use></svg>Kext 目录 <span style="flex:1"></span>
     <input id="kq" placeholder="搜索…" oninput="filterKexts()" style="width:160px;margin-right:5px">
-    <button class="btn bw sm" onclick="checkKextUpdates()">🔍 检查更新</button>
-    <button class="btn bs sm" onclick="loadKexts()">🔄</button></h2>
+    <button class="btn bw sm" onclick="checkKextUpdates()"><svg class="i"><use href="#i-search"></use></svg>检查更新</button>
+    <button class="btn bs sm ico" onclick="loadKexts()"><svg class="i"><use href="#i-refresh"></use></svg></button></h2>
     <div id="kext-update-result" style="display:none;margin-bottom:10px"></div>
     <div id="kext-grid" class="g2">加载中…</div>
   </div>
   <!-- 本地导入 -->
-  <div class="card"><h2>📁 导入本地 Kext</h2>
-    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">将电脑上已有的 <code>.kext</code> 文件夹复制到工作目录，并可一键部署到 EFI/OC/Kexts/</p>
+  <div class="card"><h2><svg class="i"><use href="#i-folder"></use></svg>导入本地 Kext</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:11px">将电脑上已有的 <code>.kext</code> 文件夹复制到工作目录，并可一键部署到 EFI/OC/Kexts/</p>
     <div class="fr" style="align-items:flex-end">
       <div><label>本地 .kext 路径</label>
         <input id="kext-local-path" placeholder="例如 C:\Users\xxx\Downloads\Lilu.kext"></div>
       <div style="display:flex;gap:6px">
-        <button class="btn bp" onclick="importLocalKext()">📥 导入</button>
+        <button class="btn bp" onclick="importLocalKext()"><svg class="i"><use href="#i-download"></use></svg>导入</button>
       </div>
     </div>
     <div id="kext-import-status" style="margin-top:8px;font-size:.79rem"></div>
   </div>
-  <div class="card"><h2>📂 已安装 <span style="flex:1"></span>
-    <button class="btn bs sm" onclick="loadKexts()">🔄</button></h2>
-    <div id="kext-inst" style="font-size:.8rem;color:#8a8">-</div>
+  <div class="card"><h2><svg class="i"><use href="#i-folder-open"></use></svg>已安装 <span style="flex:1"></span>
+    <button class="btn bs sm ico" onclick="loadKexts()"><svg class="i"><use href="#i-refresh"></use></svg></button></h2>
+    <div id="kext-inst" style="font-size:.8rem;color:var(--text3)">-</div>
     <div id="kext-deploy-area" style="display:none;margin-top:10px">
       <div class="fr" style="align-items:flex-end">
         <div><label>部署到 EFI 项目（留空=自动选第一个）</label>
           <input id="kext-deploy-target" placeholder="EFI 项目名，如 MyEFI"></div>
-        <button class="btn bi" onclick="deployKexts()">🚀 批量部署所有已安装 Kext 到 EFI</button>
+        <button class="btn bi" onclick="deployKexts()"><svg class="i"><use href="#i-terminal"></use></svg>批量部署所有已安装 Kext 到 EFI</button>
       </div>
     </div>
   </div>
@@ -347,38 +620,38 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 
 <!-- ACPI / SSDT -->
 <div id="tab-acpi" class="tc">
-  <div class="card"><h2>📋 SSDT 目录 <span style="flex:1"></span>
-    <button class="btn bs sm" onclick="loadACPI()">🔄</button></h2>
-    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">预编译 SSDT 来自 dortania Getting-Started-With-ACPI，下载后可一键注册到 config.plist</p>
+  <div class="card"><h2><svg class="i"><use href="#i-clipboard"></use></svg>SSDT 目录 <span style="flex:1"></span>
+    <button class="btn bs sm ico" onclick="loadACPI()"><svg class="i"><use href="#i-refresh"></use></svg></button></h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:11px">预编译 SSDT 来自 dortania Getting-Started-With-ACPI，下载后可一键注册到 config.plist</p>
     <div id="acpi-grid" class="g2">加载中…</div>
   </div>
-  <div class="card"><h2>📂 已下载的 SSDT <span style="flex:1"></span>
-    <button class="btn bs sm" onclick="loadACPIInst()">🔄</button></h2>
-    <div id="acpi-inst" style="font-size:.8rem;color:#8a8">-</div>
+  <div class="card"><h2><svg class="i"><use href="#i-folder-open"></use></svg>已下载的 SSDT <span style="flex:1"></span>
+    <button class="btn bs sm ico" onclick="loadACPIInst()"><svg class="i"><use href="#i-refresh"></use></svg></button></h2>
+    <div id="acpi-inst" style="font-size:.8rem;color:var(--text3)">-</div>
     <div id="acpi-reg" style="margin-top:11px;display:none">
       <div class="fg"><label>注册到 config.plist</label>
         <input id="acpi-cfg" placeholder="自动检测或手动填写路径"></div>
-      <button class="btn bs sm" onclick="detectCfgForACPI()">🔍 自动检测</button>
-      <button class="btn bi sm" onclick="regAllACPI()" style="margin-left:6px">✅ 注册所有 SSDT 到 ACPI.Add + 复制到 EFI/OC/ACPI/</button>
+      <button class="btn bs sm" onclick="detectCfgForACPI()"><svg class="i"><use href="#i-search"></use></svg>自动检测</button>
+      <button class="btn bi sm" onclick="regAllACPI()" style="margin-left:6px"><svg class="i"><use href="#i-check"></use></svg>注册所有 SSDT 到 ACPI.Add + 复制到 EFI/OC/ACPI/</button>
     </div>
   </div>
 </div>
 
 <!-- Drivers -->
 <div id="tab-drv" class="tc">
-  <div class="card"><h2>🔌 UEFI.Drivers 配置</h2>
-    <p style="font-size:.79rem;color:#8a8;margin-bottom:11px">勾选要注册的 Driver，可拖拽排序（OpenRuntime.efi 应排在前面）</p>
-    <button class="btn bs sm" onclick="loadDrvCfg()" style="margin-bottom:11px">🔄 加载当前配置</button>
+  <div class="card"><h2><svg class="i"><use href="#i-plug"></use></svg>UEFI.Drivers 配置</h2>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:11px">勾选要注册的 Driver，可拖拽排序（OpenRuntime.efi 应排在前面）</p>
+    <button class="btn bs sm" onclick="loadDrvCfg()" style="margin-bottom:11px"><svg class="i"><use href="#i-refresh"></use></svg>加载当前配置</button>
     <div id="drv-info" class="ai" style="display:none"></div>
     <div id="drv-list" style="display:none">
       <div class="fg"><label>已选 Drivers（拖拽调整顺序）</label>
         <div id="drv-sortable" style="margin-top:5px;display:grid;gap:4px"></div></div>
       <div class="fg" style="margin-top:8px"><label>EFI/OC/Drivers/ 中的所有文件</label>
         <div id="drv-chk" class="g3" style="margin-top:5px"></div></div>
-      <button class="btn bp" onclick="applyDrv()">💾 写入 UEFI.Drivers</button>
+      <button class="btn bp" onclick="applyDrv()"><svg class="i"><use href="#i-save"></use></svg>写入 UEFI.Drivers</button>
     </div>
   </div>
-  <div class="card"><h2>📖 Drivers 说明</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-book"></use></svg>Drivers 说明</h2>
     <table class="dt"><tr><th>文件名</th><th>说明</th><th>必要性</th></tr>
     <tbody id="drv-tbl"></tbody></table>
   </div>
@@ -386,26 +659,26 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 
 <!-- Config.plist -->
 <div id="tab-config" class="tc">
-  <div class="card"><h2>⚙️ config.plist 编辑</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-settings"></use></svg>config.plist 编辑</h2>
     <div class="fr">
       <div><label>路径</label><input id="cfg-p" placeholder="自动检测或手动填写"></div>
       <div style="display:flex;align-items:flex-end;gap:7px">
-        <button class="btn bs" onclick="detectCfg()">🔍 检测</button>
-        <button class="btn bp" onclick="loadCfg()">📂 加载</button>
+        <button class="btn bs" onclick="detectCfg()"><svg class="i"><use href="#i-search"></use></svg>检测</button>
+        <button class="btn bp" onclick="loadCfg()"><svg class="i"><use href="#i-folder-open"></use></svg>加载</button>
       </div>
     </div>
-    <div id="cfg-sections"><p style="color:#446;font-size:.82rem">请先加载 config.plist</p></div>
+    <div id="cfg-sections"><p style="color:var(--text3);font-size:.82rem">请先加载 config.plist</p></div>
     <div id="cfg-save" style="margin-top:11px;display:none">
-      <button class="btn bp" onclick="saveCfg()">💾 保存 config.plist</button>
-      <button class="btn bw" onclick="validateCfg()" style="margin-left:6px">🔍 校验配置</button>
-      <button class="btn bi" onclick="sanitizeCfg()" style="margin-left:6px">📋 生成脱敏副本</button>
+      <button class="btn bp" onclick="saveCfg()"><svg class="i"><use href="#i-save"></use></svg>保存 config.plist</button>
+      <button class="btn bw" onclick="validateCfg()" style="margin-left:6px"><svg class="i"><use href="#i-search"></use></svg>校验配置</button>
+      <button class="btn bi" onclick="sanitizeCfg()" style="margin-left:6px"><svg class="i"><use href="#i-clipboard"></use></svg>生成脱敏副本</button>
     </div>
   </div>
 </div>
 
 <!-- SMBIOS -->
 <div id="tab-smbios" class="tc">
-  <div class="card"><h2>🖥️ SMBIOS 配置</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-monitor"></use></svg>SMBIOS 配置</h2>
     <div class="fg"><label>config.plist 路径</label><input id="sb-p"></div>
     <div class="fr">
       <div><label>型号</label><select id="sb-m"></select></div>
@@ -416,40 +689,40 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
       <div><label>MLB</label><input id="sb-b" value="00000000000000000"></div>
       <div><label>ROM (Hex)</label><input id="sb-r" value="112233445566"></div>
     </div>
-    <button class="btn bw sm" onclick="genRand()" style="margin-bottom:11px">🎲 生成占位值</button>
-    <button class="btn bp" onclick="applySmb()">✅ 应用 SMBIOS</button>
+    <button class="btn bw sm" onclick="genRand()" style="margin-bottom:11px"><svg class="i"><use href="#i-shuffle"></use></svg>生成占位值</button>
+    <button class="btn bp" onclick="applySmb()"><svg class="i"><use href="#i-check"></use></svg>应用 SMBIOS</button>
   </div>
 </div>
 
 <!-- Boot Args -->
 <div id="tab-ba" class="tc">
-  <div class="card"><h2>🚀 Boot Arguments</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-terminal"></use></svg>Boot Arguments</h2>
     <div class="fg"><label>config.plist 路径</label><input id="ba-p"></div>
     <div class="fg"><label>boot-args</label>
       <textarea id="ba-a" rows="3" style="resize:vertical">-v keepsyms=1</textarea></div>
     <div id="ba-pre" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:11px"></div>
-    <button class="btn bp" onclick="applyBA()">✅ 应用</button>
+    <button class="btn bp" onclick="applyBA()"><svg class="i"><use href="#i-check"></use></svg>应用</button>
   </div>
-  <div class="card"><h2>📖 常用参数说明</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-book"></use></svg>常用参数说明</h2>
     <table class="dt"><tr><th>参数</th><th>说明</th></tr><tbody id="ba-tbl"></tbody></table>
   </div>
 </div>
 
 <!-- macOS 镜像 -->
 <div id="tab-macos" class="tc">
-  <div class="card"><h2>💿 macOS Recovery 镜像下载</h2>
-    <p style="font-size:.8rem;color:#aaa;margin:0 0 12px">
+  <div class="card"><h2><svg class="i"><use href="#i-disc"></use></svg>macOS Recovery 镜像下载</h2>
+    <p style="font-size:.8rem;color:var(--text2);margin:0 0 12px">
       通过 Apple 官方 macrecovery 接口下载 Recovery 镜像（BaseSystem.dmg + chunklist），
       无需额外工具，全程在线完成，文件保存至 <code>~/HackintoshEFI/macOS/</code>
     </p>
     <div id="macos-ver-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:14px"></div>
     <div class="fr" style="align-items:center;gap:10px">
-      <button class="btn bw" onclick="startMacos()" id="macos-dl-btn" disabled>💿 开始下载</button>
+      <button class="btn bw" onclick="startMacos()" id="macos-dl-btn" disabled><svg class="i"><use href="#i-disc"></use></svg>开始下载</button>
       <span id="macos-sel-name" style="font-size:.8rem;color:var(--blue-hl)"></span>
     </div>
     <div id="macos-prog" style="margin-top:12px;display:none">
       <div class="pw"><div class="pb" id="macos-bar" style="width:0;transition:width .4s"></div></div>
-      <p id="macos-st" style="font-size:.76rem;color:#8a8;margin-top:4px;white-space:pre-wrap"></p>
+      <p id="macos-st" style="font-size:.76rem;color:var(--text3);margin-top:4px;white-space:pre-wrap"></p>
     </div>
     <div id="macos-result" style="display:none;margin-top:10px;padding:10px;background:var(--ok-bg);border-radius:6px;font-size:.8rem;color:var(--ok-text)"></div>
 
@@ -457,7 +730,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
       <details>
         <summary style="cursor:pointer;font-size:.88rem;font-weight:600;color:var(--blue-hl);user-select:none">
-          📖 下载完成后怎么用？
+          <svg class="i"><use href="#i-book"></use></svg>下载完成后怎么用？
         </summary>
         <div style="margin-top:12px;padding:12px;background:var(--bg3);border-radius:8px;font-size:.8rem;line-height:1.7">
           <p style="color:var(--text);margin-bottom:8px">
@@ -480,7 +753,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     ├── BaseSystem.dmg
     └── BaseSystem.chunklist</pre>
           <a href="javascript:void(0)" onclick="window.open('/recovery-guide','_blank');return false" style="color:var(--blue-hl);font-size:.82rem;text-decoration:none;cursor:pointer">
-            📗 查看完整使用说明 →
+            <svg class="i"><use href="#i-book"></use></svg>查看完整使用说明 →
           </a>
         </div>
       </details>
@@ -490,65 +763,65 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 
 <!-- Plist 编辑器 -->
 <div id="tab-plist" class="tc">
-  <div class="card"><h2>📝 通用 Plist 编辑器</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-file-code"></use></svg>通用 Plist 编辑器</h2>
     <div class="fr">
       <div><label>文件路径</label><input id="pl-p"></div>
       <div style="display:flex;align-items:flex-end;gap:7px">
-        <button class="btn bs" onclick="loadPlist()">📂 加载</button>
-        <button class="btn bp" onclick="savePlist()">💾 保存</button>
+        <button class="btn bs" onclick="loadPlist()"><svg class="i"><use href="#i-folder-open"></use></svg>加载</button>
+        <button class="btn bp" onclick="savePlist()"><svg class="i"><use href="#i-save"></use></svg>保存</button>
       </div>
     </div>
     <div id="plist-tree" style="background:var(--plist-bg);border:1px solid var(--plist-border);border-radius:6px;padding:11px;min-height:180px;max-height:480px;overflow:auto;font-size:.78rem;line-height:1.65">
-      <p style="color:#446;font-size:.82rem">请加载 plist 文件</p>
+      <p style="color:var(--text3);font-size:.82rem">请加载 plist 文件</p>
     </div>
   </div>
 </div>
 
 <!-- 日志 -->
 <div id="tab-log" class="tc">
-  <div class="card"><h2>📋 实时日志 <span style="flex:1"></span>
-    <button class="btn bs sm" onclick="$('log-box').innerHTML=''">🗑️</button>
-    <button class="btn bs sm" onclick="loadLog()">📄</button></h2>
+  <div class="card"><h2><svg class="i"><use href="#i-clipboard"></use></svg>实时日志 <span style="flex:1"></span>
+    <button class="btn bs sm ico" onclick="$('log-box').innerHTML=''"><svg class="i"><use href="#i-trash"></use></svg></button>
+    <button class="btn bs sm ico" onclick="loadLog()"><svg class="i"><use href="#i-file"></use></svg></button></h2>
     <div id="log-box" class="lb"></div>
   </div>
 </div>
 
 <!-- 设置 -->
 <div id="tab-settings" class="tc">
-  <div class="card"><h2>⚙️ 设置</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-settings"></use></svg>设置</h2>
 
     <!-- GitHub 加速 -->
     <div style="margin-bottom:18px">
-      <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)">🚀 GitHub 下载加速</h3>
-      <p style="font-size:.78rem;color:#aaa;margin:0 0 10px">
+      <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)"><svg class="i"><use href="#i-terminal"></use></svg>GitHub 下载加速</h3>
+      <p style="font-size:.78rem;color:var(--text2);margin:0 0 10px">
         使用 <a href="https://gh-proxy.com" target="_blank" style="color:var(--blue-hl)">gh-proxy.com</a>
         反代加速 GitHub Release / Raw / API 请求，解决国内访问慢的问题。
       </p>
       <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <label style="font-size:.8rem;color:#aaa">节点选择</label>
+          <label style="font-size:.8rem;color:var(--text2)">节点选择</label>
           <select id="gh-proxy-node" style="margin-top:4px;width:280px">
-            <option value="gh.llkk.cc（推荐/Cloudflare）">gh.llkk.cc（推荐/Cloudflare）✅ 实测可用</option>
+            <option value="gh.llkk.cc（推荐/Cloudflare）">gh.llkk.cc（推荐/Cloudflare）<svg class="i"><use href="#i-check"></use></svg>实测可用</option>
             <option value="gh-proxy.com（备用）">gh-proxy.com（备用）</option>
             <option value="ghproxy.net（备用）">ghproxy.net（备用）</option>
             <option value="关闭（直连 GitHub）">关闭（直连 GitHub）</option>
           </select>
         </div>
-        <button class="btn bw" onclick="applyGhProxy()" style="margin-top:20px">✅ 应用</button>
+        <button class="btn bw" onclick="applyGhProxy()" style="margin-top:20px"><svg class="i"><use href="#i-check"></use></svg>应用</button>
       </div>
-      <div id="gh-proxy-status" style="margin-top:8px;font-size:.78rem;color:#8a8"></div>
-      <div style="margin-top:10px;padding:10px;background:#1a1e2e;border-radius:6px;font-size:.76rem;color:#888">
-        <b style="color:#aaa">当前加速前缀：</b><code id="gh-proxy-cur">加载中…</code><br>
-        <b style="color:#aaa">覆盖范围：</b>Kext 下载、OpenCore 下载、SSDT .aml 下载、GitHub API 请求
+      <div id="gh-proxy-status" style="margin-top:8px;font-size:.78rem;color:var(--text3)"></div>
+      <div style="margin-top:10px;padding:10px;background:var(--bg2);border-radius:6px;font-size:.76rem;color:var(--text3)">
+        <b style="color:var(--text2)">当前加速前缀：</b><code id="gh-proxy-cur">加载中…</code><br>
+        <b style="color:var(--text2)">覆盖范围：</b>Kext 下载、OpenCore 下载、SSDT .aml 下载、GitHub API 请求
       </div>
     </div>
 
-    <hr style="border-color:#2a3050;margin:16px 0">
+    <hr style="border-color:var(--border);margin:16px 0">
 
     <!-- 工作目录信息 -->
     <div>
-      <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)">📂 工作目录</h3>
-      <div id="settings-dirs" style="font-size:.78rem;color:#aaa;line-height:1.8"></div>
+      <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)"><svg class="i"><use href="#i-folder-open"></use></svg>工作目录</h3>
+      <div id="settings-dirs" style="font-size:.78rem;color:var(--text2);line-height:1.8"></div>
     </div>
   </div>
 </div>
@@ -556,7 +829,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!-- 鸣谢 -->
 <div id="tab-credits" class="tc">
   <div class="card">
-    <h2>🌟 鸣谢列表</h2>
+    <h2><svg class="i"><use href="#i-star"></use></svg>鸣谢列表</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:16px">感谢以下朋友对 HEC 项目的测试与贡献！</p>
     <div id="credits-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px">
       <p style="color:var(--text4);font-size:.82rem">加载中…</p>
@@ -569,13 +842,13 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-projects" class="tc">
   <div class="card">
-    <h2>📁 项目列表</h2>
+    <h2><svg class="i"><use href="#i-folder"></use></svg>项目列表</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">管理多个 EFI 配置项目，每个项目独立存储。</p>
     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
       <input id="proj-new-name" placeholder="新项目名" style="flex:1;min-width:120px">
-      <button onclick="createProject()">➕ 新建</button>
-      <button onclick="exportProject()">📦 导出</button>
-      <button onclick="triggerImport()">📥 导入</button>
+      <button class="btn bp" onclick="createProject()"><svg class="i"><use href="#i-plus"></use></svg>新建</button>
+      <button class="btn bs" onclick="exportProject()"><svg class="i"><use href="#i-package"></use></svg>导出</button>
+      <button class="btn bs" onclick="triggerImport()"><svg class="i"><use href="#i-download"></use></svg>导入</button>
       <input type="file" id="import-file" accept=".zip" style="display:none" onchange="importProject(this)">
     </div>
     <div id="proj-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">
@@ -589,12 +862,12 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-backup" class="tc">
   <div class="card">
-    <h2>💾 备份 / 恢复</h2>
+    <h2><svg class="i"><use href="#i-save"></use></svg>备份 / 恢复</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">备份当前 EFI 项目，或在需要时恢复到历史版本。</p>
     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
-      <select id="bak-proj-sel"><option>选择项目…</option></select>
-      <button onclick="createBackup()">📦 创建备份</button>
-      <button onclick="showDiffDialog()">📊 对比备份</button>
+      <select id="bak-proj-sel" style="flex:1;min-width:160px;width:auto"><option>选择项目…</option></select>
+      <button class="btn bp" onclick="createBackup()"><svg class="i"><use href="#i-package"></use></svg>创建备份</button>
+      <button class="btn bs" onclick="showDiffDialog()"><svg class="i"><use href="#i-chart"></use></svg>对比备份</button>
     </div>
     <div id="bak-list" style="display:grid;gap:8px">
       <p style="color:var(--text4);font-size:.82rem">加载中…</p>
@@ -609,9 +882,9 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-hardware" class="tc">
   <div class="card">
-    <h2>🔍 硬件检测</h2>
+    <h2><svg class="i"><use href="#i-search"></use></svg>硬件检测</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">自动检测当前硬件并推荐匹配的 EFI 配置。</p>
-    <button onclick="detectHardware()" style="margin-bottom:12px">🔍 开始检测</button>
+    <button class="btn bp" onclick="detectHardware()" style="margin-bottom:12px"><svg class="i"><use href="#i-search"></use></svg>开始检测</button>
     <div id="hw-result"></div>
   </div>
 </div>
@@ -620,7 +893,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!--  GPU DeviceProperties 生成器  -->
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-gpu" class="tc">
-  <div class="card"><h2>🎮 GPU DeviceProperties 生成器</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-gamepad"></use></svg>GPU DeviceProperties 生成器</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">选择 CPU 代际/显卡型号，自动生成 Intel 核显或 AMD 独显的 DeviceProperties 配置，一键写入 config.plist。</p>
     <div class="fr">
       <div><label>显卡类型</label>
@@ -638,8 +911,8 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
     </label>
     <div class="fg"><label>config.plist 路径（留空=仅预览不写入）</label>
       <input id="gpu-cfg-path" placeholder="自动检测或手动填写"></div>
-    <button class="btn bp" onclick="gpuGenerate(false)">👁️ 预览 Properties</button>
-    <button class="btn bi" onclick="gpuGenerate(true)" style="margin-left:6px">✅ 写入 config.plist</button>
+    <button class="btn bp" onclick="gpuGenerate(false)"><svg class="i"><use href="#i-eye"></use></svg>预览 Properties</button>
+    <button class="btn bi" onclick="gpuGenerate(true)" style="margin-left:6px"><svg class="i"><use href="#i-check"></use></svg>写入 config.plist</button>
     <div id="gpu-preview" style="margin-top:12px;display:none"></div>
   </div>
 </div>
@@ -648,7 +921,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!--  快速启动向导  -->
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-quickstart" class="tc">
-  <div class="card"><h2>⚡ 快速启动向导</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-zap"></use></svg>快速启动向导</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:14px">从零开始，5 步完成 EFI 配置：检测硬件 → 选平台 → 下载 OC + Kext + SSDT → 生成配置 → 完成</p>
     <div id="qs-steps" style="display:grid;gap:12px">
       <!-- Step 1: 硬件检测 -->
@@ -658,7 +931,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
           <h3 style="margin:0">检测硬件</h3>
           <span id="qs-hw-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
         </div>
-        <button class="btn bp sm" onclick="qsDetectHardware()">🔍 自动检测硬件</button>
+        <button class="btn bp sm" onclick="qsDetectHardware()"><svg class="i"><use href="#i-search"></use></svg>自动检测硬件</button>
         <div id="qs-hw-result" style="margin-top:8px"></div>
       </div>
       <!-- Step 2: 选平台 -->
@@ -679,7 +952,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
           <span id="qs-oc-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
         </div>
         <div class="fg"><label>EFI 项目名</label><input id="qs-efi-name" value="MyHackintosh"></div>
-        <button class="btn bp sm" onclick="qsCreateAndDownloadOC()">🏗️ 创建 EFI + 下载 OC</button>
+        <button class="btn bp sm" onclick="qsCreateAndDownloadOC()"><svg class="i"><use href="#i-layers"></use></svg>创建 EFI + 下载 OC</button>
         <div id="qs-oc-result" style="margin-top:8px"></div>
       </div>
       <!-- Step 4: 下载 Kext + SSDT -->
@@ -689,7 +962,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
           <h3 style="margin:0">下载推荐 Kext + SSDT</h3>
           <span id="qs-dl-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
         </div>
-        <button class="btn bp sm" onclick="qsDownloadAll()">⬇️ 一键下载所有推荐</button>
+        <button class="btn bp sm" onclick="qsDownloadAll()"><svg class="i"><use href="#i-chevron-down"></use></svg>一键下载所有推荐</button>
         <div id="qs-dl-result" style="margin-top:8px"></div>
       </div>
       <!-- Step 5: 应用配置 -->
@@ -699,7 +972,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
           <h3 style="margin:0">应用配置到 config.plist</h3>
           <span id="qs-apply-status" style="flex:1;text-align:right;font-size:.76rem;color:var(--text4)">待执行</span>
         </div>
-        <button class="btn bp sm" onclick="qsApplyConfig()">✅ 应用 Quirks + SMBIOS + Drivers</button>
+        <button class="btn bp sm" onclick="qsApplyConfig()"><svg class="i"><use href="#i-check"></use></svg>应用 Quirks + SMBIOS + Drivers</button>
         <div id="qs-apply-result" style="margin-top:8px"></div>
       </div>
     </div>
@@ -710,23 +983,23 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!--  EFI 分区挂载助手  -->
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-efimount" class="tc">
-  <div class="card"><h2>📀 EFI 分区挂载助手</h2>
+  <div class="card"><h2><svg class="i"><use href="#i-hard-drive"></use></svg>EFI 分区挂载助手</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">检测磁盘并挂载/卸载 EFI 分区，方便将生成的 EFI 文件复制到系统分区。需要管理员/sudo 权限。</p>
-    <button class="btn bs" onclick="loadEfiDisks()" style="margin-bottom:12px">🔄 扫描磁盘</button>
+    <button class="btn bs" onclick="loadEfiDisks()" style="margin-bottom:12px"><svg class="i"><use href="#i-refresh"></use></svg>扫描磁盘</button>
     <div id="efi-disks-result" style="margin-top:8px"></div>
     <div id="efi-mount-status" style="margin-top:12px"></div>
   </div>
   <div class="card" id="efi-fs-card" style="display:none">
-    <h2>📁 EFI 文件浏览器</h2>
+    <h2><svg class="i"><use href="#i-folder"></use></svg>EFI 文件浏览器</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:8px">浏览挂载后的 EFI 分区内容，支持拖拽上传、在线编辑 plist、下载备份。</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-      <button class="btn bs sm" onclick="efiFsUp()">⬆ 上一级</button>
-      <button class="btn bs sm" onclick="efiFsRefresh()">🔄 刷新</button>
-      <button class="btn bs sm" onclick="efiFsMkdir()">📁 新建文件夹</button>
+      <button class="btn bs sm" onclick="efiFsUp()"><svg class="i"><use href="#i-chevron-up"></use></svg>上一级</button>
+      <button class="btn bs sm" onclick="efiFsRefresh()"><svg class="i"><use href="#i-refresh"></use></svg>刷新</button>
+      <button class="btn bs sm" onclick="efiFsMkdir()"><svg class="i"><use href="#i-folder"></use></svg>新建文件夹</button>
       <span id="efi-fs-crumb" style="align-self:center;font-size:.78rem;color:var(--text2)"></span>
     </div>
     <div id="efi-fs-drop" style="border:2px dashed var(--border);border-radius:8px;padding:14px;text-align:center;color:var(--text3);font-size:.78rem;margin-bottom:8px;cursor:pointer;transition:background .2s" onmousemove="efiFsDropHint(this,event)" ondragover="event.preventDefault();this.style.background='var(--warn-bg)'" ondragleave="this.style.background=''" ondrop="efiFsDrop(event)">
-      📤 拖拽文件到此处上传到当前目录（也可点击选择）
+      <svg class="i"><use href="#i-upload"></use></svg>拖拽文件到此处上传到当前目录（也可点击选择）
     </div>
     <input type="file" id="efi-fs-file" multiple style="display:none">
     <div id="efi-fs-list"></div>
@@ -734,7 +1007,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
       <div style="font-size:.8rem;margin-bottom:6px"><b id="efi-fs-editor-title"></b></div>
       <textarea id="efi-fs-editor-text" rows="18" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:.78rem;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px" spellcheck="false"></textarea>
       <div style="margin-top:8px;display:flex;gap:8px">
-        <button class="btn bs sm" onclick="efiFsSave()">💾 保存</button>
+        <button class="btn bs sm" onclick="efiFsSave()"><svg class="i"><use href="#i-save"></use></svg>保存</button>
         <button class="btn sm" onclick="efiFsCancel()">取消</button>
       </div>
     </div>
@@ -747,7 +1020,7 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-loganalyze" class="tc">
   <div class="card">
-    <h2>🐛 引导日志分析器</h2>
+    <h2><svg class="i"><use href="#i-bug"></use></svg>引导日志分析器</h2>
     <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">
       上传 <code>OpenCore.boot.log</code>（或任意文本日志），自动识别错误、警告和改进建议。
       支持拖拽上传或直接粘贴日志内容。
@@ -755,9 +1028,9 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 
     <!-- 上传区 -->
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-      <button class="btn bs" onclick="logAnalyzePick()" style="flex:1">📂 选择日志文件</button>
-      <button class="btn bs" onclick="logAnalyzePaste()" style="flex:1">📋 粘贴日志内容</button>
-      <button class="btn bs" onclick="logAnalyzeClear()" style="flex:0 0 auto">🗑️ 清空</button>
+      <button class="btn bs" onclick="logAnalyzePick()" style="flex:1"><svg class="i"><use href="#i-folder-open"></use></svg>选择日志文件</button>
+      <button class="btn bs" onclick="logAnalyzePaste()" style="flex:1"><svg class="i"><use href="#i-clipboard"></use></svg>粘贴日志内容</button>
+      <button class="btn bs" onclick="logAnalyzeClear()" style="flex:0 0 auto"><svg class="i"><use href="#i-trash"></use></svg>清空</button>
       <input type="file" id="log-analyze-file" accept=".log,.txt" style="display:none">
     </div>
 
@@ -767,8 +1040,8 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 
     <!-- 分析按钮 -->
     <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
-      <button class="btn bp" onclick="runLogAnalyze()" id="log-analyze-btn">🔍 分析日志</button>
-      <span id="log-analyze-loading" style="font-size:.78rem;color:var(--text3);display:none">⏳ 分析中…</span>
+      <button class="btn bp" onclick="runLogAnalyze()" id="log-analyze-btn"><svg class="i"><use href="#i-search"></use></svg>分析日志</button>
+      <span id="log-analyze-loading" style="font-size:.78rem;color:var(--text3);display:none">分析中…</span>
     </div>
 
     <!-- 结果区 -->
@@ -790,8 +1063,10 @@ table.dt td:first-child{font-family:monospace;color:#7af;white-space:nowrap}
 function applyTheme(theme){
   document.documentElement.setAttribute("data-theme",theme);
   const btn=$("theme-btn");
-  if(theme==="light"){btn.textContent="☀️ 浅色";}
-  else{btn.textContent="🌙 深色";}
+  const dark=theme!=="light";
+  btn.innerHTML=`<svg class="i"><use href="#i-${dark?"moon":"sun"}"></use></svg>`;
+  btn.title=dark?"切换到浅色主题":"切换到深色主题";
+  btn.setAttribute("aria-label",btn.title);
   localStorage.setItem("efi-theme",theme);
 }
 function toggleTheme(){
@@ -885,7 +1160,7 @@ async function api(m,p,b){
 async function _connectSSE(){
   await _ensureTok();
   const es=new EventSource("/events?_t="+encodeURIComponent(_efiTok));
-  es.addEventListener("connected",()=>{$("st").textContent="已连接 ✓";});
+  es.addEventListener("connected",()=>{$("st").textContent="已连接 ";});
   es.addEventListener("log",e=>{const d=JSON.parse(e.data);appendLog(d);});
   es.addEventListener("progress",e=>{const d=JSON.parse(e.data);updTask(d.task_id,d.progress,d.status,d.detail);});
   es.addEventListener("kext_installed",()=>loadKexts());
@@ -910,10 +1185,10 @@ function updTask(id,progress,status,detail){
   if(c.querySelector("p"))c.innerHTML="";
   let w=document.getElementById(`tk-${id}`);
   if(!w){w=document.createElement("div");w.id=`tk-${id}`;w.style="margin-bottom:8px";c.appendChild(w);}
-  const col=status==="error"?"#e55":status==="done"?"#00d4aa":"#5af";
-  w.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:.74rem;margin-bottom:1px"><span style="color:#bbb">${id}</span><span style="color:${col}">${status}</span></div>
+  const col=status==="error"?"var(--danger)":status==="done"?"var(--accent)":"var(--info)";
+  w.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:.74rem;margin-bottom:1px"><span style="color:var(--text2)">${id}</span><span style="color:${col}">${status}</span></div>
     <div class="pw"><div class="pb" style="width:${progress}%;background:${col}"></div></div>
-    <div style="font-size:.71rem;color:#7a8;margin-top:1px">${detail}</div>`;
+    <div style="font-size:.71rem;color:var(--text3);margin-top:1px">${detail}</div>`;
 }
 
 // ── 系统信息 ─────────────────────────────────
@@ -930,7 +1205,7 @@ async function loadSI(){
 async function loadTasks(){
   const d=await api("GET","/api/tasks");
   const c=$("tw");
-  if(!Object.keys(d).length){c.innerHTML='<p style="color:#446;font-size:.8rem">暂无任务</p>';return;}
+  if(!Object.keys(d).length){c.innerHTML='<p style="color:var(--text3);font-size:.8rem">暂无任务</p>';return;}
   c.innerHTML="";
   for(const [id,t]of Object.entries(d))updTask(id,t.progress,t.status,t.detail);
 }
@@ -964,13 +1239,13 @@ function renderHealth(r){
   // 总体状态横幅
   let bannerColor,bannerBg,bannerIcon,bannerText;
   if(r.status==="healthy"){
-    bannerColor="var(--ok-text)";bannerBg="var(--ok-bg)";bannerIcon="✅";bannerText="一切正常！EFI 配置已就绪";
+    bannerColor="var(--ok-text)";bannerBg="var(--ok-bg)";bannerIcon="";bannerText="一切正常，EFI 配置已就绪";
   }else if(r.status==="error"){
-    bannerColor="var(--lb-err)";bannerBg="var(--hc-err-bg)";bannerIcon="❌";bannerText=`发现 ${s.errors} 个错误，需要修复后才能启动`;
+    bannerColor="var(--lb-err)";bannerBg="var(--hc-err-bg)";bannerIcon="";bannerText=`发现 ${s.errors} 个错误，需要修复后才能启动`;
   }else if(r.status==="warning"){
-    bannerColor="var(--lb-warn)";bannerBg="var(--hc-warn-bg)";bannerIcon="⚠️";bannerText=`发现 ${s.warnings} 个警告，建议处理`;
+    bannerColor="var(--lb-warn)";bannerBg="var(--hc-warn-bg)";bannerIcon="";bannerText=`发现 ${s.warnings} 个警告，建议处理`;
   }else{
-    bannerColor="var(--blue-hl)";bannerBg="var(--hc-info-bg)";bannerIcon="ℹ️";bannerText=`有 ${s.info} 条建议`;
+    bannerColor="var(--blue-hl)";bannerBg="var(--hc-info-bg)";bannerIcon="";bannerText=`有 ${s.info} 条建议`;
   }
 
   let html=`<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:${bannerBg};border-radius:8px;margin-bottom:12px">
@@ -989,7 +1264,7 @@ function renderHealth(r){
   if(total>0){
     html+=`<div style="display:grid;gap:6px">`;
     for(const i of (r.issues||[])){
-      const icon=i.level==="error"?"🔴":i.level==="warn"?"🟡":"🔵";
+      const icon=i.level==="error"?"":i.level==="warn"?"":"";
       const tabLabel=HEALTH_TAB_LABELS[i.tab]||"";
       const actionBtn=tabLabel?`<button class="btn bs sm" style="padding:2px 8px;font-size:.72rem;white-space:nowrap" onclick="nav('${i.tab}',q('[data-tab=${i.tab}]'))">去修复 →</button>`:"";
       html+=`<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg3);border-radius:6px;border-left:3px solid ${i.level==="error"?"var(--lb-err)":i.level==="warn"?"var(--lb-warn)":"var(--blue-hl)"}">
@@ -1004,7 +1279,7 @@ function renderHealth(r){
   // 底部统计
   if(total>0){
     html+=`<div style="margin-top:10px;font-size:.74rem;color:var(--text4);text-align:right">
-      🔴 ${s.errors||0} 错误 · 🟡 ${s.warnings||0} 警告 · 🔵 ${s.info||0} 建议
+      ${s.errors||0} 错误 · ${s.warnings||0} 警告 · ${s.info||0} 建议
     </div>`;
   }
 
@@ -1055,11 +1330,11 @@ async function createEFI(){
 async function loadEFITree(){
   const d=await api("GET","/api/efi/structure");
   $("efi-root").textContent="根目录: "+d.root;
-  if(!d.entries.length){$("efi-tree").innerHTML='<p style="color:#446">EFI 目录为空</p>';return;}
+  if(!d.entries.length){$("efi-tree").innerHTML='<p style="color:var(--text3)">EFI 目录为空</p>';return;}
   $("efi-tree").innerHTML=d.entries.map(e=>`
     <div class="ti ${e.is_dir?"td":"tf"}">
-      ${e.is_dir?"📁":"📄"} ${escapeHtml(e.path)}
-      ${!e.is_dir?`<span style="color:#446;font-size:.7rem"> (${e.size}B)</span>`:""}
+      ${e.is_dir?"":""} ${escapeHtml(e.path)}
+      ${!e.is_dir?`<span style="color:var(--text3);font-size:.7rem"> (${e.size}B)</span>`:""}
     </div>`).join("");
 }
 
@@ -1104,28 +1379,28 @@ async function loadKexts(){
   kextAll=cat;renderKexts(cat);
   const il=$("kext-inst");
   if(inst.kexts.length){
-    il.innerHTML=`<div style="margin-bottom:7px;color:#446;font-size:.77rem">目录: ${inst.dir}</div>`
+    il.innerHTML=`<div style="margin-bottom:7px;color:var(--text3);font-size:.77rem">目录: ${inst.dir}</div>`
       +`<div style="display:flex;flex-wrap:wrap;gap:6px">`
-      +inst.kexts.map(k=>`<div style="display:flex;align-items:center;gap:5px;background:#13151f;border:1px solid #2a2d3a;border-radius:6px;padding:5px 9px">
-        <span style="font-size:.82rem">📦 ${escapeHtml(k)}</span>
-        <button class="btn bi sm" onclick="deploySingleKext('${escapeHtml(k).replace(/'/g, "\\'")}')" title="部署到 EFI/OC/Kexts/">🚀</button>
+      +inst.kexts.map(k=>`<div style="display:flex;align-items:center;gap:5px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:5px 9px">
+        <span style="font-size:.82rem">${escapeHtml(k)}</span>
+        <button class="btn bi sm" onclick="deploySingleKext('${escapeHtml(k).replace(/'/g, "\\'")}')" title="部署到 EFI/OC/Kexts/"><svg class=i><use href=#i-terminal></use></svg></button>
         </div>`).join("")+`</div>`;
     $("kext-deploy-area").style.display="block";
   }else{
-    il.innerHTML='<p style="color:#446">尚未安装 Kext</p>';
+    il.innerHTML='<p style="color:var(--text3)">尚未安装 Kext</p>';
     $("kext-deploy-area").style.display="none";
   }
 }
 function renderKexts(data){
   $("kext-grid").innerHTML=data.map(k=>`
     <div class="ic-card">
-      <h3>${escapeHtml(k.name)} ${k.installed?'<span class="BI">✓ 已安装</span>':'<span class="BM">未安装</span>'}</h3>
+      <h3>${escapeHtml(k.name)} ${k.installed?'<span class="BI">已安装</span>':'<span class="BM">未安装</span>'}</h3>
       <p>${escapeHtml(k.desc)}</p>
-      <div class="sub">📦 ${escapeHtml(k.repo)}</div>
+      <div class="sub">${escapeHtml(k.repo)}</div>
       <div style="display:flex;gap:5px;margin-top:3px">
-        <button class="btn bp sm" onclick="dlKext('${escapeHtml(k.name).replace(/'/g, "\\'")}')">⬇️ 下载</button>
-        ${k.installed?`<button class="btn bi sm" onclick="deploySingleKext('${escapeHtml(k.name+'.kext').replace(/'/g, "\\'")}')" title="部署到 EFI">🚀 部署</button>`:""}
-        ${k.installed?`<button class="btn bd sm" onclick="delKext('${escapeHtml(k.name).replace(/'/g, "\\'")}')">🗑️</button>`:""}
+        <button class="btn bp sm" onclick="dlKext('${escapeHtml(k.name).replace(/'/g, "\\'")}')">下载</button>
+        ${k.installed?`<button class="btn bi sm" onclick="deploySingleKext('${escapeHtml(k.name+'.kext').replace(/'/g, "\\'")}')" title="部署到 EFI">部署</button>`:""}
+        ${k.installed?`<button class="btn bd sm" onclick="delKext('${escapeHtml(k.name).replace(/'/g, "\\'")}')"><svg class=i><use href=#i-trash></use></svg></button>`:""}
       </div>
     </div>`).join("");
 }
@@ -1144,11 +1419,11 @@ async function importLocalKext(){
   const path=$("kext-local-path").value.trim();
   if(!path){toast("请填写 .kext 路径","warn");return;}
   const st=$("kext-import-status");
-  st.innerHTML='<span style="color:#8a8">导入中…</span>';
+  st.innerHTML='<span style="color:var(--text3)">导入中…</span>';
   const r=await api("POST","/api/kext/import",{path});
-  if(r.error){st.innerHTML=`<span style="color:#e55">❌ ${r.error}</span>`;toast(r.error,"error");}
+  if(r.error){st.innerHTML=`<span style="color:var(--danger)">${r.error}</span>`;toast(r.error,"error");}
   else{
-    st.innerHTML=`<span style="color:#00d4aa">✅ ${r.message}</span>`;
+    st.innerHTML=`<span style="color:var(--accent)">${r.message}</span>`;
     toast(r.message,"success");
     loadKexts();
     $("kext-local-path").value="";
@@ -1184,28 +1459,28 @@ async function loadACPI(){
     const ocNA=isOC&&!s.oc_release_available;
     const dimmed=na||ocNA;
     let badge;
-    if(na) badge='<span class="BM">✗ 不可用</span>';
-    else if(isOC) badge='<span style="font-size:.7rem;background:#335;color:#9af;border-radius:3px;padding:1px 4px">OC Release</span>&nbsp;'+(s.installed?'<span class="BI">✓ 已提取</span>':'<span class="BM">未提取</span>');
-    else if(ocAvail) badge='<span style="font-size:.7rem;background:#353;color:#bc8;border-radius:3px;padding:1px 4px">OC 缓存</span>&nbsp;'+(s.installed?'<span class="BI">✓ 已下载</span>':'<span class="BM">未下载</span>');
-    else badge=s.installed?'<span class="BI">✓ 已下载</span>':'<span class="BM">未下载</span>';
+    if(na) badge='<span class="BM">不可用</span>';
+    else if(isOC) badge='<span style="font-size:.7rem;background:var(--bg4);color:var(--info);border-radius:3px;padding:1px 4px">OC Release</span>&nbsp;'+(s.installed?'<span class="BI">已提取</span>':'<span class="BM">未提取</span>');
+    else if(ocAvail) badge='<span style="font-size:.7rem;background:var(--bg4);color:var(--ok);border-radius:3px;padding:1px 4px">OC 缓存</span>&nbsp;'+(s.installed?'<span class="BI">已下载</span>':'<span class="BM">未下载</span>');
+    else badge=s.installed?'<span class="BI">已下载</span>':'<span class="BM">未下载</span>';
     let actionBtn;
-    if(na) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5">⬇️ 不可用</button>`;
-    else if(ocNA) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5" title="请先在「OpenCore .efi」页面下载 OpenCore Release">📋 需先下载 OC</button>`;
-    else if(isOC) actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">📋 从 OC 提取</button>`;
-    else if(ocAvail) actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')" title="OC Release 中已有同名文件，将直接从本地复制（不消耗代理）">📋 从 OC 提取</button>`;
-    else actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">⬇️ 下载</button>`;
+    if(na) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5">不可用</button>`;
+    else if(ocNA) actionBtn=`<button class="btn bp sm" disabled style="cursor:not-allowed;opacity:.5" title="请先在「OpenCore .efi」页面下载 OpenCore Release">需先下载 OC</button>`;
+    else if(isOC) actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">从 OC 提取</button>`;
+    else if(ocAvail) actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')" title="OC Release 中已有同名文件，将直接从本地复制（不消耗代理）">从 OC 提取</button>`;
+    else actionBtn=`<button class="btn bp sm" onclick="dlSSdt('${escapeHtml(s.name).replace(/'/g, "\\'")}')">下载</button>`;
     return `
     <div class="ic-card"${dimmed?' style="opacity:.6"':''}>
       <h3>${escapeHtml(s.name)} ${badge}</h3>
       <p>${escapeHtml(s.desc)}</p>
       <div class="sub">平台: ${escapeHtml(s.platforms.join(", "))}</div>
       <div class="sub">文件: ${escapeHtml(s.filename)}</div>
-      ${na?`<div class="sub" style="color:#e88">⚠️ ${escapeHtml(s.unavailable_reason||"暂无可用下载源")}</div>`:""}
-      ${ocNA?`<div class="sub" style="color:#e88">⚠️ 需先在「OpenCore .efi」页面下载 OpenCore Release</div>`:""}
-      ${ocAvail&&!isOC?`<div class="sub" style="color:#bc8">💡 OpenCore Release 已有同名文件，将直接复制避免下载</div>`:""}
+      ${na?`<div class="sub" style="color:var(--warn)">${escapeHtml(s.unavailable_reason||"暂无可用下载源")}</div>`:""}
+      ${ocNA?`<div class="sub" style="color:var(--warn)">需先在「OpenCore .efi」页面下载 OpenCore Release</div>`:""}
+      ${ocAvail&&!isOC?`<div class="sub" style="color:var(--ok)">OpenCore Release 已有同名文件，将直接复制避免下载</div>`:""}
       <div style="display:flex;gap:5px;margin-top:3px">
         ${actionBtn}
-        ${s.installed?`<button class="btn bd sm" onclick="delSSdt('${escapeHtml(s.filename).replace(/'/g, "\\'")}')">🗑️</button>`:""}
+        ${s.installed?`<button class="btn bd sm" onclick="delSSdt('${escapeHtml(s.filename).replace(/'/g, "\\'")}')"><svg class=i><use href=#i-trash></use></svg></button>`:""}
       </div>
     </div>`;}).join("");
 }
@@ -1213,11 +1488,11 @@ async function loadACPIInst(){
   const d=await api("GET","/api/acpi/installed");
   const inst=$("acpi-inst");
   if(d.files.length){
-    inst.innerHTML=`<div style="margin-bottom:5px;color:#446">目录: ${d.dir}</div>`
-      +d.files.map(f=>`<div style="padding:1px 0">📄 ${escapeHtml(f)}</div>`).join("");
+    inst.innerHTML=`<div style="margin-bottom:5px;color:var(--text3)">目录: ${d.dir}</div>`
+      +d.files.map(f=>`<div style="padding:1px 0">${escapeHtml(f)}</div>`).join("");
     $("acpi-reg").style.display="block";
   }else{
-    inst.innerHTML='<p style="color:#446">尚未下载 SSDT</p>';
+    inst.innerHTML='<p style="color:var(--text3)">尚未下载 SSDT</p>';
     $("acpi-reg").style.display="none";
   }
 }
@@ -1319,7 +1594,7 @@ function renderCfg(){
         </select></div>
     </div>
     <hr class="dv">
-    <h3 style="font-size:.82rem;color:#7af;margin-bottom:8px">Kernel Quirks</h3>
+    <h3 style="font-size:.82rem;color:var(--text2);margin-bottom:8px">Kernel Quirks</h3>
     <div class="g3">${[
       ["DisableIoMapper","Kernel.Quirks.DisableIoMapper"],
       ["DisableLinkeditJettison","Kernel.Quirks.DisableLinkeditJettison"],
@@ -1332,7 +1607,7 @@ function renderCfg(){
       ["ProvideCurrentCpuInfo","Kernel.Quirks.ProvideCurrentCpuInfo"],
     ].map(([l,k])=>`<label class="ci"><input type="checkbox" ${cGet(k)?"checked":""} onchange="cSet('${k}',this.checked)"> ${l}</label>`).join("")}</div>
     <hr class="dv">
-    <h3 style="font-size:.82rem;color:#7af;margin-bottom:8px">Booter Quirks</h3>
+    <h3 style="font-size:.82rem;color:var(--text2);margin-bottom:8px">Booter Quirks</h3>
     <div class="g3">${[
       ["AvoidRuntimeDefrag","Booter.Quirks.AvoidRuntimeDefrag"],
       ["EnableSafeModeSlide","Booter.Quirks.EnableSafeModeSlide"],
@@ -1351,7 +1626,7 @@ async function saveCfg(){
   if(v.issues && v.issues.length > 0){
     const errors = v.issues.filter(i=>i.level==="error");
     if(errors.length > 0){
-      if(!confirm(`配置存在 ${errors.length} 个错误，仍要保存吗？\n\n${errors.map(e=>"❌ "+e.msg).join("\n")}`)) return;
+      if(!confirm(`配置存在 ${errors.length} 个错误，仍要保存吗？\n\n${errors.map(e=>""+e.msg).join("\n")}`)) return;
     }
   }
   const r=await api("POST","/api/config/save",{path:cfgPath,data:cfgData});
@@ -1360,14 +1635,14 @@ async function saveCfg(){
 async function validateCfg(){
   if(!cfgData){toast("请先加载 config.plist","warn");return;}
   const r = await api("POST","/api/plist/validate",{data:cfgData});
-  let msg = "🔍 校验结果:\n";
+  let msg = "校验结果:\n";
   if(r.valid && (!r.issues || r.issues.length===0)){
-    msg += "✅ 配置看起来正常，未发现明显问题。";
+    msg += "配置看起来正常，未发现明显问题。";
     toast(msg.replace(/\n/g," "),"success");
     return;
   }
   for(const i of r.issues||[]){
-    const icon = i.level==="error" ? "❌" : i.level==="warn" ? "⚠️" : "ℹ️";
+    const icon = i.level==="error" ? "" : i.level==="warn" ? "" : "";
     msg += `${icon} [${i.level}] ${i.msg}\n`;
   }
   // 用 alert 显示完整信息（toast 太短）
@@ -1510,8 +1785,8 @@ async function startMacos(){
       $("macos-dl-btn").disabled = false;
       $("macos-result").style.display = "block";
       $("macos-result").innerHTML =
-        `✅ <b>下载完成！</b><br>文件保存在：<code>${outdir}</code><br>` +
-        `<a href="javascript:void(0)" onclick="window.open('/recovery-guide','_blank');return false" style="color:var(--ok-text);text-decoration:underline;font-size:.78rem;cursor:pointer">📗 镜像怎么用？点这里查看使用说明</a>`;
+        `<b>下载完成</b><br>文件保存在：<code>${outdir}</code><br>` +
+        `<a href="javascript:void(0)" onclick="window.open('/recovery-guide','_blank');return false" style="color:var(--ok-text);text-decoration:underline;font-size:.78rem;cursor:pointer">镜像怎么用？点这里查看使用说明</a>`;
       toast("macOS 镜像下载完成！","success");
     } else if(d.status === "error"){
       es.removeEventListener("progress", handler);
@@ -1532,23 +1807,23 @@ function _startMacosCooldown(seconds){
   if(_macosCooldownTimer) clearInterval(_macosCooldownTimer);
   btn.disabled = true;
   _updateCooldownText(remain);
-  st.textContent = `⏳ 下载冷却中，剩余 ${remain} 秒...`;
+  st.textContent = `下载冷却中，剩余 ${remain} 秒...`;
   _macosCooldownTimer = setInterval(()=>{
     remain--;
     if(remain <= 0){
       clearInterval(_macosCooldownTimer);
       _macosCooldownTimer = null;
       btn.disabled = false;
-      btn.textContent = "💿 开始下载";
+      btn.textContent = "开始下载";
       st.textContent = "冷却结束，可以开始下载了。";
     } else {
       _updateCooldownText(remain);
-      st.textContent = `⏳ 下载冷却中，剩余 ${remain} 秒...`;
+      st.textContent = `下载冷却中，剩余 ${remain} 秒...`;
     }
   }, 1000);
 }
 function _updateCooldownText(remain){
-  $("macos-dl-btn").textContent = `⏳ 冷却 ${remain}s`;
+  $("macos-dl-btn").textContent = `冷却 ${remain}s`;
 }
 
 // ── Plist 编辑器 ─────────────────────────────
@@ -1570,11 +1845,11 @@ function renderNode(obj,key,depth=0){
     if(obj.__type==="data")return`<span class="pd">&lt;data:${obj.hex}&gt;</span>`;
     if(obj.__type==="date")return`<span class="pv">${obj.value}</span>`;
     const es2=Object.entries(obj);if(!es2.length)return"{}";
-    return`<details ${depth<2?"open":""}><summary style="cursor:pointer"><span class="pk">${key}</span> <span style="color:#446">(${es2.length})</span></summary>
+    return`<details ${depth<2?"open":""}><summary style="cursor:pointer"><span class="pk">${key}</span> <span style="color:var(--text3)">(${es2.length})</span></summary>
       <div class="ps">${es2.map(([k,v])=>`<div><span class="pk">${k}:</span> ${renderNode(v,k,depth+1)}</div>`).join("")}</div></details>`;
   }if(Array.isArray(obj)){
     if(!obj.length)return"[]";
-    return`<details><summary style="cursor:pointer"><span class="pk">[${key}]</span> <span style="color:#446">(${obj.length})</span></summary>
+    return`<details><summary style="cursor:pointer"><span class="pk">[${key}]</span> <span style="color:var(--text3)">(${obj.length})</span></summary>
       <div class="ps">${obj.map((v,i)=>`<div>${i}: ${renderNode(v,i,depth+1)}</div>`).join("")}</div></details>`;
   }if(typeof obj==="boolean")return`<span class="${obj?"pt":"pf"}">${obj}</span>`;
   return`<span class="pv">${obj}</span>`;
@@ -1631,7 +1906,7 @@ async function applyGhProxy(){
   const r = await api("POST","/api/settings",{gh_proxy_node: node});
   if(r.ok){
     $("gh-proxy-cur").textContent = r.gh_proxy_prefix || "（无，直连）";
-    $("gh-proxy-status").textContent = "✅ " + (r.message||"已保存");
+    $("gh-proxy-status").textContent = "" + (r.message||"已保存");
     toast(r.message||"GitHub 加速设置已更新","success");
   } else {
     toast(r.error||"设置失败","error");
@@ -1648,10 +1923,10 @@ async function loadCredits(){
   grid.innerHTML = data.map(p=>`
     <div class="credit-card">
       <img class="credit-avatar" src="${p.avatar}" alt="${p.name}"
-           onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2272%22 height=%2272%22%3E%3Crect width=%2272%22 height=%2272%22 rx=%2236%22 fill=%22%232a2d3a%22/%3E%3Ctext x=%2236%22 y=%2246%22 text-anchor=%22middle%22 font-size=%2228%22%3E🐾%3C/text%3E%3C/svg%3E'">
+           onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2272%22 height=%2272%22%3E%3Crect width=%2272%22 height=%2272%22 rx=%2212%22 fill=%22%231a1e28%22/%3E%3C/svg%3E'">
       <div class="credit-name">${p.name}</div>
       <div class="credit-desc">${p.desc}</div>
-      ${p.bilibili?`<a class="credit-link" href="${p.bilibili}" target="_blank" rel="noopener noreferrer">🎬 Bilibili: ${p.bilibili}</a>`:""}
+      ${p.bilibili?`<a class="credit-link" href="${p.bilibili}" target="_blank" rel="noopener noreferrer">Bilibili: ${p.bilibili}</a>`:""}
     </div>`).join("");
 }
 
@@ -1670,13 +1945,13 @@ async function loadProjects(){
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div>
           <div style="font-weight:600;font-size:1rem">${escapeHtml(p.name)}</div>
-          <div style="font-size:.72rem;color:var(--text3);margin-top:2px">${p.has_config ? "✅ 包含 config.plist" : "⚠️ 缺少 config.plist"}</div>
+          <div style="font-size:.72rem;color:var(--text3);margin-top:2px">${p.has_config ? "包含 config.plist" : "缺少 config.plist"}</div>
         </div>
         <div style="display:flex;gap:4px;flex-wrap:wrap">
-          <button onclick="switchProject('${escapeHtml(p.name)}')">切换</button>
-          <button onclick="cloneProject('${escapeHtml(p.name)}')">克隆</button>
-          <button onclick="renameProject('${escapeHtml(p.name)}')">重命名</button>
-          <button onclick="deleteProject('${escapeHtml(p.name)}')" style="background:var(--bg3);color:var(--danger)">删除</button>
+          <button class="btn bs sm" onclick="switchProject('${escapeHtml(p.name)}')">切换</button>
+          <button class="btn bs sm" onclick="cloneProject('${escapeHtml(p.name)}')">克隆</button>
+          <button class="btn bs sm" onclick="renameProject('${escapeHtml(p.name)}')">重命名</button>
+          <button class="btn bd sm" onclick="deleteProject('${escapeHtml(p.name)}')">删除</button>
         </div>
       </div>
     </div>`).join("");
@@ -1774,8 +2049,8 @@ async function loadBackups(){
         <div style="font-size:.72rem;color:var(--text3)">${b.created} · ${(b.size/1024/1024).toFixed(2)} MB</div>
       </div>
       <div style="display:flex;gap:4px">
-        <button onclick="restoreBackup('${escapeHtml(b.name)}')">恢复</button>
-        <button onclick="deleteBackup('${escapeHtml(b.name)}')" style="background:var(--bg3);color:var(--danger)">删除</button>
+        <button class="btn bs sm" onclick="restoreBackup('${escapeHtml(b.name)}')">恢复</button>
+        <button class="btn bd sm" onclick="deleteBackup('${escapeHtml(b.name)}')">删除</button>
       </div>
     </div>`).join("");
 }
@@ -1815,23 +2090,23 @@ async function detectHardware(){
   let html = '<div style="display:grid;gap:10px">';
   // CPU
   if(r.cpu && r.cpu.name){
-    html += `<div class="card"><h3>🖥️ CPU</h3><div class="fr3"><div><label>型号</label><input readonly value="${escapeHtml(r.cpu.name)}"></div><div><label>厂商</label><input readonly value="${escapeHtml(r.cpu.vendor||'')}"></div><div><label>代际</label><input readonly value="${escapeHtml(r.cpu.gen||'')}"></div></div></div>`;
+    html += `<div class="card"><h3>CPU</h3><div class="fr3"><div><label>型号</label><input readonly value="${escapeHtml(r.cpu.name)}"></div><div><label>厂商</label><input readonly value="${escapeHtml(r.cpu.vendor||'')}"></div><div><label>代际</label><input readonly value="${escapeHtml(r.cpu.gen||'')}"></div></div></div>`;
   }
   // GPU
   if(r.gpu && r.gpu.length){
-    html += `<div class="card"><h3>🎮 显卡</h3><div class="fr3">${r.gpu.map(g=>`<div><input readonly value="${escapeHtml(g)}"></div>`).join("")}</div></div>`;
+    html += `<div class="card"><h3>显卡</h3><div class="fr3">${r.gpu.map(g=>`<div><input readonly value="${escapeHtml(g)}"></div>`).join("")}</div></div>`;
   }
   // 网卡
   if(r.network && r.network.length){
-    html += `<div class="card"><h3>🌐 网卡</h3><div style="display:grid;gap:4px">${r.network.slice(0,6).map(n=>`<div style="font-size:.85rem;padding:4px 0;border-bottom:1px solid var(--border)">${escapeHtml(n)}</div>`).join("")}</div></div>`;
+    html += `<div class="card"><h3>网卡</h3><div style="display:grid;gap:4px">${r.network.slice(0,6).map(n=>`<div style="font-size:.85rem;padding:4px 0;border-bottom:1px solid var(--border)">${escapeHtml(n)}</div>`).join("")}</div></div>`;
   }
   // 声卡
   if(r.audio && r.audio.length){
-    html += `<div class="card"><h3>🔊 声卡</h3><div style="display:grid;gap:4px">${r.audio.slice(0,6).map(a=>`<div style="font-size:.85rem;padding:4px 0;border-bottom:1px solid var(--border)">${escapeHtml(a)}</div>`).join("")}</div></div>`;
+    html += `<div class="card"><h3>声卡</h3><div style="display:grid;gap:4px">${r.audio.slice(0,6).map(a=>`<div style="font-size:.85rem;padding:4px 0;border-bottom:1px solid var(--border)">${escapeHtml(a)}</div>`).join("")}</div></div>`;
   }
   // 推荐
   if(r.recommendations && r.recommendations.length){
-    html += `<div class="card"><h3>💡 推荐配置</h3><div style="display:grid;gap:6px">${r.recommendations.map(rec=>`<div style="font-size:.85rem;padding:6px 8px;background:var(--bg2);border-radius:6px"><span style="color:var(--accent);font-weight:600">[${rec.type}]</span> ${rec.desc}</div>`).join("")}</div></div>`;
+    html += `<div class="card"><h3>推荐配置</h3><div style="display:grid;gap:6px">${r.recommendations.map(rec=>`<div style="font-size:.85rem;padding:6px 8px;background:var(--bg2);border-radius:6px"><span style="color:var(--accent);font-weight:600">[${rec.type}]</span> ${rec.desc}</div>`).join("")}</div></div>`;
   }
   html += '</div>';
   el.innerHTML = html;
@@ -1843,21 +2118,21 @@ async function detectHardware(){
 async function checkKextUpdates(){
   const el=$("kext-update-result");
   el.style.display="block";
-  el.innerHTML='<p style="color:var(--text3);font-size:.82rem">🔍 正在检查更新…</p>';
+  el.innerHTML='<p style="color:var(--text3);font-size:.82rem">正在检查更新…</p>';
   const r=await api("GET","/api/kext/check-updates");
-  if(r.error){el.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  if(r.error){el.innerHTML=`<p style="color:var(--danger)">${r.error}</p>`;return;}
   if(!r.updates||!r.updates.length){
-    el.innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message||"所有 Kext 均为最新版本"}（已检查 ${r.checked} 个）</p>`;
+    el.innerHTML=`<p style="color:var(--ok-text)">${r.message||"所有 Kext 均为最新版本"}（已检查 ${r.checked} 个）</p>`;
     return;
   }
   el.innerHTML=`<div style="padding:10px;background:var(--bg3);border-radius:8px">
-    <div style="font-size:.84rem;font-weight:600;margin-bottom:8px">📦 发现 ${r.updates.length} 个可更新的 Kext</div>
+    <div style="font-size:.84rem;font-weight:600;margin-bottom:8px">发现 ${r.updates.length} 个可更新的 Kext</div>
     <div style="display:grid;gap:6px">${r.updates.map(u=>`
       <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg2);border-radius:6px">
         <span style="flex:1;font-size:.8rem"><b>${escapeHtml(u.name)}</b> &nbsp; <span style="color:var(--text4)">${escapeHtml(u.installed)}</span> → <span style="color:var(--ok-text)">${escapeHtml(u.latest)}</span></span>
-        <button class="btn bp sm" onclick="dlKext('${escapeHtml(u.name).replace(/'/g,"\\'")}')">⬇️ 更新</button>
+        <button class="btn bp sm" onclick="dlKext('${escapeHtml(u.name).replace(/'/g,"\\'")}')">更新</button>
       </div>`).join("")}</div>
-    <button class="btn bp sm" style="margin-top:8px" onclick="updateAllKexts()">⬇️ 一键更新全部</button>
+    <button class="btn bp sm" style="margin-top:8px" onclick="updateAllKexts()">一键更新全部</button>
   </div>`;
 }
 async function updateAllKexts(){
@@ -1950,14 +2225,14 @@ async function showDiffDialog(){
   const dlg=$("diff-dialog");
   dlg.style.display="block";
   dlg.innerHTML=`<div class="card" style="border:1px solid var(--border)">
-    <h3 style="margin:0 0 10px">📊 选择两个备份进行对比</h3>
+    <h3 style="margin:0 0 10px">选择两个备份进行对比</h3>
     <div class="fr">
       <div><label>备份 A</label>
         <select id="diff-a">${r.backups.map(b=>`<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)} (${b.created})</option>`).join("")}</select></div>
       <div><label>备份 B</label>
         <select id="diff-b">${r.backups.map(b=>`<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)} (${b.created})</option>`).join("")}</select></div>
     </div>
-    <button class="btn bp sm" onclick="runDiff()">🔍 开始对比</button>
+    <button class="btn bp sm" onclick="runDiff()">开始对比</button>
     <button class="btn bs sm" onclick="$('diff-dialog').style.display='none'" style="margin-left:6px">取消</button>
   </div>`;
 }
@@ -1968,21 +2243,21 @@ async function runDiff(){
   res.style.display="block";
   res.innerHTML='<p style="color:var(--text3)">正在对比…</p>';
   const r=await api("GET",`/api/config/diff?backup1=${encodeURIComponent(a)}&backup2=${encodeURIComponent(b)}`);
-  if(r.error){res.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
+  if(r.error){res.innerHTML=`<p style="color:var(--danger)">${r.error}</p>`;return;}
   const s=r.summary||{added:0,removed:0,changed:0};
   if(!r.diffs||!r.diffs.length){
-    res.innerHTML='<p style="color:var(--ok-text)">✅ 两个备份完全一致，无差异</p>';return;
+    res.innerHTML='<p style="color:var(--ok-text)">两个备份完全一致，无差异</p>';return;
   }
   let html=`<div class="card" style="border:1px solid var(--border)">
-    <h3 style="margin:0 0 8px">📊 对比结果</h3>
+    <h3 style="margin:0 0 8px">对比结果</h3>
     <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">
-      <span style="color:var(--ok-text)">🟢 新增 ${s.added}</span> ·
-      <span style="color:var(--danger)">🔴 删除 ${s.removed}</span> ·
-      <span style="color:var(--lb-warn)">🟡 修改 ${s.changed}</span>
+      <span style="color:var(--ok-text)">新增 ${s.added}</span> ·
+      <span style="color:var(--danger)">删除 ${s.removed}</span> ·
+      <span style="color:var(--lb-warn)">修改 ${s.changed}</span>
     </div>
     <div style="max-height:400px;overflow:auto;display:grid;gap:3px">`;
   for(const d of r.diffs){
-    const icon=d.action==="added"?"🟢":d.action==="removed"?"🔴":"🟡";
+    const icon=d.action==="added"?"":d.action==="removed"?"":"";
     const oldVal=d.old!==null?(typeof d.old==="object"?JSON.stringify(d.old):String(d.old)):"（无）";
     const newVal=d.new!==null?(typeof d.new==="object"?JSON.stringify(d.new):String(d.new)):"（无）";
     html+=`<div style="display:flex;gap:8px;padding:4px 8px;background:var(--bg2);border-radius:4px;font-size:.76rem;font-family:monospace">
@@ -2030,12 +2305,12 @@ async function gpuGenerate(writeToConfig){
   const el=$("gpu-preview");
   el.style.display="block";
   let html=`<div style="padding:12px;background:var(--bg3);border-radius:8px">
-    <div style="font-size:.84rem;font-weight:600;margin-bottom:8px">${writeToConfig?"✅ "+r.message:"👁️ 预览（未写入）"}</div>`;
+    <div style="font-size:.84rem;font-weight:600;margin-bottom:8px">${writeToConfig?""+r.message:"预览（未写入）"}</div>`;
   if(r.device_path){
     html+=`<div style="font-size:.76rem;color:var(--text4);margin-bottom:6px">DevicePath: <code>${escapeHtml(r.device_path)}</code></div>`;
   }
   if(r.boot_args){
-    html+=`<div style="font-size:.78rem;color:var(--lb-warn);margin-bottom:6px">⚠️ 请在 boot-args 中添加: <code>${escapeHtml(r.boot_args)}</code></div>`;
+    html+=`<div style="font-size:.78rem;color:var(--lb-warn);margin-bottom:6px">请在 boot-args 中添加: <code>${escapeHtml(r.boot_args)}</code></div>`;
   }
   if(r.properties&&Object.keys(r.properties).length){
     html+=`<pre style="background:var(--bg2);padding:10px;border-radius:6px;font-size:.74rem;color:var(--text3);overflow-x:auto">${escapeHtml(JSON.stringify(r.properties,null,2))}</pre>`;
@@ -2059,9 +2334,9 @@ async function qsInit(){
   }
   const sel=$("qs-platform");
   sel.innerHTML='<option value="">— 选择平台 —</option>'
-    +'<optgroup label="🖥️ 台式机">'
+    +'<optgroup label="台式机">'
     +Object.entries(_qsPlatformGuide).filter(([k])=>k.startsWith("desktop")).map(([k,v])=>`<option value="${k}">${escapeHtml(v.label||k)}</option>`).join("")
-    +'</optgroup><optgroup label="💻 笔记本">'
+    +'</optgroup><optgroup label="笔记本">'
     +Object.entries(_qsPlatformGuide).filter(([k])=>k.startsWith("laptop")).map(([k,v])=>`<option value="${k}">${escapeHtml(v.label||k)}</option>`).join("")
     +'</optgroup>';
 }
@@ -2076,24 +2351,24 @@ async function qsDetectHardware(){
   const el=$("qs-hw-result");
   el.innerHTML='<p style="color:var(--text3);font-size:.8rem">检测中…</p>';
   const r=await api("GET","/api/hardware/detect");
-  if(r.error){_qsSetStepStatus("hw","检测失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  if(r.error){_qsSetStepStatus("hw","检测失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">${escapeHtml(r.error)}</p>`;return;}
   let html='<div style="font-size:.8rem;display:grid;gap:4px">';
-  if(r.cpu&&r.cpu.name)html+=`<div>🖥️ <b>CPU:</b> ${escapeHtml(r.cpu.name)} (${escapeHtml(r.cpu.gen||"")})</div>`;
-  if(r.gpu&&r.gpu.length)html+=`<div>🎮 <b>GPU:</b> ${r.gpu.map(escapeHtml).join(", ")}</div>`;
-  if(r.network&&r.network.length)html+=`<div>🌐 <b>网卡:</b> ${r.network.slice(0,2).map(escapeHtml).join(", ")}</div>`;
-  if(r.audio&&r.audio.length)html+=`<div>🔊 <b>声卡:</b> ${r.audio.slice(0,2).map(escapeHtml).join(", ")}</div>`;
+  if(r.cpu&&r.cpu.name)html+=`<div><b>CPU:</b> ${escapeHtml(r.cpu.name)} (${escapeHtml(r.cpu.gen||"")})</div>`;
+  if(r.gpu&&r.gpu.length)html+=`<div><b>GPU:</b> ${r.gpu.map(escapeHtml).join(", ")}</div>`;
+  if(r.network&&r.network.length)html+=`<div><b>网卡:</b> ${r.network.slice(0,2).map(escapeHtml).join(", ")}</div>`;
+  if(r.audio&&r.audio.length)html+=`<div><b>声卡:</b> ${r.audio.slice(0,2).map(escapeHtml).join(", ")}</div>`;
   // 自动推荐平台
   if(r.recommendations){
     for(const rec of r.recommendations){
       if(rec.type==="platform"&&rec.platform_key){
         _qsDetectedPlatform=rec.platform_key;
-        html+=`<div style="color:var(--ok-text);margin-top:4px">💡 推荐平台: ${escapeHtml(rec.desc)}</div>`;
+        html+=`<div style="color:var(--ok-text);margin-top:4px">推荐平台: ${escapeHtml(rec.desc)}</div>`;
       }
     }
   }
   html+="</div>";
   el.innerHTML=html;
-  _qsSetStepStatus("hw","✅ 已完成","var(--ok-text)");
+  _qsSetStepStatus("hw","已完成","var(--ok-text)");
   // 自动选择推荐平台
   if(_qsDetectedPlatform){
     $("qs-platform").value=_qsDetectedPlatform;
@@ -2112,7 +2387,7 @@ function qsPlatformSelected(){
     <div>SSDT: ${(g.ssdts||[]).map(s=>`<span class="tag" style="font-size:.72rem">${escapeHtml(s)}</span>`).join(" ")}</div>
     <div>Drivers: ${(g.drivers||[]).map(d=>`<span class="tag" style="font-size:.72rem">${escapeHtml(d)}</span>`).join(" ")}</div>
   </div>`;
-  _qsSetStepStatus("plat","✅ 已选择","var(--ok-text)");
+  _qsSetStepStatus("plat","已选择","var(--ok-text)");
 }
 async function qsCreateAndDownloadOC(){
   const name=$("qs-efi-name").value.trim()||"MyHackintosh";
@@ -2121,16 +2396,16 @@ async function qsCreateAndDownloadOC(){
   el.innerHTML='<p style="font-size:.8rem;color:var(--text3)">创建 EFI 结构…</p>';
   // 创建 EFI
   const r1=await api("POST","/api/efi/create",{name});
-  if(r1.error){_qsSetStepStatus("oc","创建失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">❌ ${r1.error}</p>`;return;}
+  if(r1.error){_qsSetStepStatus("oc","创建失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">${r1.error}</p>`;return;}
   _qsEfiPath=r1.path;_qsConfigPath=r1.config_plist;
   cfgPath=r1.config_plist;
   el.innerHTML='<p style="font-size:.8rem;color:var(--text3)">EFI 已创建，开始下载 OpenCore…</p>';
   // 下载 OC
   const r2=await api("POST","/api/oc/download",{arch:"X64"});
   if(r2.task_id){
-    el.innerHTML+='<p style="font-size:.8rem;color:var(--ok-text)">✅ OC 下载任务已启动，请到概览页查看进度</p>';
+    el.innerHTML+='<p style="font-size:.8rem;color:var(--ok-text)">OC 下载任务已启动，请到概览页查看进度</p>';
   }
-  _qsSetStepStatus("oc","✅ 已创建 + 下载中","var(--ok-text)");
+  _qsSetStepStatus("oc","已创建 + 下载中","var(--ok-text)");
   el.innerHTML+=`<div style="font-size:.76rem;color:var(--text4);margin-top:4px">EFI 路径: ${escapeHtml(_qsEfiPath)}</div>`;
 }
 async function qsDownloadAll(){
@@ -2142,9 +2417,9 @@ async function qsDownloadAll(){
   let kCount=0,sCount=0;
   for(const n of(g.kexts||[])){await api("POST","/api/kext/download",{name:n}).catch(()=>{});kCount++;}
   for(const n of(g.ssdts||[])){await api("POST","/api/acpi/download",{name:n}).catch(()=>{});sCount++;}
-  el.innerHTML=`<p style="font-size:.8rem;color:var(--ok-text)">✅ 已启动 ${kCount} 个 Kext + ${sCount} 个 SSDT 下载任务</p>
+  el.innerHTML=`<p style="font-size:.8rem;color:var(--ok-text)">已启动 ${kCount} 个 Kext + ${sCount} 个 SSDT 下载任务</p>
     <p style="font-size:.76rem;color:var(--text4)">请到概览页查看下载进度</p>`;
-  _qsSetStepStatus("dl","✅ 下载任务已启动","var(--ok-text)");
+  _qsSetStepStatus("dl","下载任务已启动","var(--ok-text)");
 }
 async function qsApplyConfig(){
   if(!_qsSelectedPlatform){toast("请先选择平台","warn");return;}
@@ -2153,19 +2428,19 @@ async function qsApplyConfig(){
   const el=$("qs-apply-result");
   el.innerHTML='<p style="font-size:.8rem;color:var(--text3)">应用 Quirks + SMBIOS + Boot Args…</p>';
   const r=await api("POST","/api/platform/apply",{platform:_qsSelectedPlatform,config_path:_qsConfigPath});
-  if(r.error){_qsSetStepStatus("apply","应用失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
-  el.innerHTML=`<p style="font-size:.8rem;color:var(--ok-text)">✅ ${r.message}</p>`;
+  if(r.error){_qsSetStepStatus("apply","应用失败","var(--danger)");el.innerHTML=`<p style="color:var(--danger)">${r.error}</p>`;return;}
+  el.innerHTML=`<p style="font-size:.8rem;color:var(--ok-text)">${r.message}</p>`;
   // 安装默认 OC drivers
   try{
     const inst=await api("POST","/api/oc/install",{efi_target:_qsEfiPath,arch:"X64",drivers:["OpenRuntime.efi","OpenHfsPlus.efi","ResetNvramEntry.efi"],tools:["OpenShell.efi"],resources:true});
-    if(!inst.error)el.innerHTML+='<p style="font-size:.78rem;color:var(--ok-text)">✅ OC .efi + Drivers + Tools 已安装</p>';
+    if(!inst.error)el.innerHTML+='<p style="font-size:.78rem;color:var(--ok-text)">OC .efi + Drivers + Tools 已安装</p>';
   }catch(e){}
-  _qsSetStepStatus("apply","✅ 配置已完成","var(--ok-text)");
+  _qsSetStepStatus("apply","配置已完成","var(--ok-text)");
   el.innerHTML+=`<div style="margin-top:8px;padding:10px;background:var(--ok-bg);border-radius:8px">
-    <div style="font-size:.88rem;font-weight:600;color:var(--ok-text)">🎉 EFI 配置基本完成！</div>
+    <div style="font-size:.88rem;font-weight:600;color:var(--ok-text)">EFI 配置基本完成</div>
     <div style="font-size:.78rem;color:var(--text3);margin-top:4px">下一步：下载 macOS 镜像，写入 U 盘启动安装</div>
-    <button class="btn bp sm" style="margin-top:6px" onclick="nav('macos',q('[data-tab=macos]'))">💿 去下载 macOS</button>
-    <button class="btn bs sm" style="margin-left:4px" onclick="openEditor()">✏️ 用编辑器微调 config.plist</button>
+    <button class="btn bp sm" style="margin-top:6px" onclick="nav('macos',q('[data-tab=macos]'))">去下载 macOS</button>
+    <button class="btn bs sm" style="margin-left:4px" onclick="openEditor()">用编辑器微调 config.plist</button>
   </div>`;
 }
 
@@ -2174,23 +2449,23 @@ async function loadEfiDisks(){
   const el=$("efi-disks-result");
   // 注意:Windows 上 PowerShell 首次扫描需 5-15 秒
   const isWin=navigator.platform.toLowerCase().includes('win');
-  const waitingHint=isWin?'⏳ 正在扫描磁盘…<br><span style="font-size:.7rem;color:var(--text3)">首次扫描可能需要 5-15 秒（PowerShell 冷启动）</span>':'⏳ 正在扫描磁盘…';
+  const waitingHint=isWin?'正在扫描磁盘…<br><span style="font-size:.7rem;color:var(--text3)">首次扫描可能需要 5-15 秒（PowerShell 冷启动）</span>':'正在扫描磁盘…';
   el.innerHTML=`<p style="font-size:.82rem;color:var(--text3)">${waitingHint}</p>`;
   try{
     const r=await api("GET","/api/efi/disks");
     if(r.error){
       const tip=r.tip?`<br><span style="font-size:.74rem">${escapeHtml(r.tip)}</span>`:'';
-      el.innerHTML=`<div style="color:var(--danger);font-size:.85rem">❌ ${escapeHtml(r.error)}${tip}</div>`;
+      el.innerHTML=`<div style="color:var(--danger);font-size:.85rem">${escapeHtml(r.error)}${tip}</div>`;
       return;
     }
     if(!r.disks||r.disks.length===0){
       const tip=r.tip?`<br><span style="font-size:.74rem">${escapeHtml(r.tip)}</span>`:'';
-      el.innerHTML=`<div style="color:var(--warn-text);font-size:.85rem">⚠️ ${escapeHtml(r.error||'未检测到磁盘')}${tip}</div>`;
+      el.innerHTML=`<div style="color:var(--warn-text);font-size:.85rem">${escapeHtml(r.error||'未检测到磁盘')}${tip}</div>`;
       return;
     }
   _renderEfiDisks(el,r);
   }catch(e){
-    el.innerHTML=`<div style="color:var(--danger);font-size:.85rem">❌ 请求失败: ${escapeHtml(String(e))}</div>`;
+    el.innerHTML=`<div style="color:var(--danger);font-size:.85rem">请求失败: ${escapeHtml(String(e))}</div>`;
   }
 }
 function _renderEfiDisks(el,r){
@@ -2198,13 +2473,13 @@ function _renderEfiDisks(el,r){
   let h=`<p style="font-size:.78rem;color:var(--text3);margin-bottom:8px">平台: ${escapeHtml(plat)} | 检测到 ${r.disks.length} 个磁盘</p>`;
   for(const disk of r.disks){
     h+=`<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:10px">`;
-    h+=`<div style="font-weight:600;font-size:.85rem;margin-bottom:6px">💽 ${escapeHtml(disk.name||'Disk')} ${disk.size?'('+escapeHtml(disk.size)+')':''} <span style="font-size:.72rem;color:var(--text3)">${escapeHtml(disk.device||'')}</span></div>`;
+    h+=`<div style="font-weight:600;font-size:.85rem;margin-bottom:6px">${escapeHtml(disk.name||'Disk')} ${disk.size?'('+escapeHtml(disk.size)+')':''} <span style="font-size:.72rem;color:var(--text3)">${escapeHtml(disk.device||'')}</span></div>`;
     if(disk.partitions&&disk.partitions.length>0){
       h+='<table style="width:100%;font-size:.78rem;border-collapse:collapse">';
       h+='<tr style="color:var(--text3);border-bottom:1px solid var(--border)"><td style="padding:3px 6px">#</td><td>名称</td><td>类型</td><td>大小</td><td>设备</td><td>操作</td></tr>';
       for(const p of disk.partitions){
         const efiStyle=p.is_efi?'style="background:var(--ok-bg)"':'';
-        const efiIcon=p.is_efi?'🔵 EFI':'';
+        const efiIcon=p.is_efi?'EFI':'';
         h+=`<tr ${efiStyle}>`;
         h+=`<td style="padding:3px 6px">${escapeHtml(p.index||'')}</td>`;
         h+=`<td>${escapeHtml(p.name||'')} ${efiIcon}</td>`;
@@ -2233,29 +2508,29 @@ function _renderEfiDisks(el,r){
   // 平台提示
   if(plat==='win32'){
     h+=`<div style="margin-top:8px;padding:10px;background:var(--warn-bg);border-radius:8px;font-size:.76rem;color:var(--warn-text)">
-      💡 Windows 提示：EFI 分区默认不分配盘符。挂载后通过 takeown + icacls 取得当前用户访问权限，之后即可在资源管理器中打开。
+      Windows 提示：EFI 分区默认不分配盘符。挂载后通过 takeown + icacls 取得当前用户访问权限，之后即可在资源管理器中打开。
     </div>`;
   }else if(plat==='darwin'){
     h+=`<div style="margin-top:8px;padding:10px;background:var(--info-bg);border-radius:8px;font-size:.76rem;color:var(--info-text)">
-      💡 macOS 提示：挂载后 EFI 分区将出现在 /Volumes/EFI。可用 <code>open /Volumes/EFI</code> 在 Finder 中打开。
+      macOS 提示：挂载后 EFI 分区将出现在 /Volumes/EFI。可用 <code>open /Volumes/EFI</code> 在 Finder 中打开。
     </div>`;
   }else if(plat&&plat.startsWith('linux')){
     h+=`<div style="margin-top:8px;padding:10px;background:var(--info-bg);border-radius:8px;font-size:.76rem;color:var(--info-text)">
-      💡 Linux 提示：需要 sudo 权限。挂载点默认为 /mnt/efi。
+      Linux 提示：需要 sudo 权限。挂载点默认为 /mnt/efi。
     </div>`;
   }
   el.innerHTML=h;
 }
 
 async function mountEfi(device){
-  $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">⏳ 正在挂载 ${escapeHtml(device)}…</p>`;
+  $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">正在挂载 ${escapeHtml(device)}…</p>`;
   const body={device};
   // 检测平台 (与扫描保持一致用 navigator.platform)
   const np=(navigator.platform||'').toLowerCase();
   if(np.startsWith('linux')){body.mount_point='/mnt/efi';}
   const r=await api("POST","/api/efi/mount",body);
-  if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
-  $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;
+  if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">${r.error}</p>`;return;}
+  $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">${r.message}</p>`;
   // 挂载成功后打开文件浏览器
   efiFsReset();
   $("efi-fs-card").style.display="block";
@@ -2265,10 +2540,10 @@ async function mountEfi(device){
 }
 
 async function unmountEfi(mountPoint){
-  $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">⏳ 正在卸载 ${escapeHtml(mountPoint)}…</p>`;
+  $("efi-mount-status").innerHTML=`<p style="font-size:.82rem;color:var(--text3)">正在卸载 ${escapeHtml(mountPoint)}…</p>`;
   const r=await api("POST","/api/efi/unmount",{mount_point:mountPoint});
-  if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">❌ ${r.error}</p>`;return;}
-  $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${r.message}</p>`;
+  if(r.error){$("efi-mount-status").innerHTML=`<p style="color:var(--danger)">${r.error}</p>`;return;}
+  $("efi-mount-status").innerHTML=`<p style="color:var(--ok-text)">${r.message}</p>`;
   // 卸载后隐藏文件浏览器
   $("efi-fs-card").style.display="none";
   $("efi-fs-list").innerHTML="";
@@ -2306,7 +2581,7 @@ function efiFsBase(path){
 async function efiFsLoad(path){
   efiFsPath=path||"/";
   const listEl=$("efi-fs-list");
-  listEl.innerHTML=`<p style="font-size:.8rem;color:var(--text3)">⏳ 加载目录…</p>`;
+  listEl.innerHTML=`<p style="font-size:.8rem;color:var(--text3)">加载目录…</p>`;
   const r=await api("GET","/api/efi/ls?path="+encodeURIComponent(efiFsPath));
   if(r.error||r.mounted===false){
     listEl.innerHTML=`<p style="font-size:.8rem;color:var(--danger)">${escapeHtml(r.error||"未挂载")}</p>`;
@@ -2314,7 +2589,7 @@ async function efiFsLoad(path){
   }
   // 面包屑
   const parts=efiFsPath.split("/").filter(Boolean);
-  let crumb=`<span class="crumb" style="cursor:pointer;color:var(--acc)" onclick="efiFsLoad('/')">🏠 根目录</span>`;
+  let crumb=`<span class="crumb" style="cursor:pointer;color:var(--acc)" onclick="efiFsLoad('/')">根目录</span>`;
   let acc="";
   parts.forEach((p,i)=>{
     acc=efiFsJoin(acc,p);
@@ -2328,7 +2603,7 @@ async function efiFsLoad(path){
   }
   let h=`<table class="tbl" style="width:100%"><thead><tr><th>名称</th><th style="width:90px">大小</th><th style="width:200px">操作</th></tr></thead><tbody>`;
   r.entries.forEach(ent=>{
-    const icon=ent.is_dir?"📁":"📄";
+    const icon=ent.is_dir?"":"";
     const nm=escapeHtml(ent.name);
     const full=efiFsJoin(efiFsPath,ent.name);
     const fq=escapeHtml(full);
@@ -2360,7 +2635,7 @@ async function efiFsUp(){await efiFsLoad(efiFsParent(efiFsPath));}
 
 async function efiFsDownload(path){
   const r=await api("POST","/api/efi/download",{path});
-  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">${escapeHtml(r.error)}</p>`;return;}
   const bytes=Uint8Array.from(atob(r.data),c=>c.charCodeAt(0));
   const blob=new Blob([bytes]);
   const a=document.createElement("a");
@@ -2368,14 +2643,14 @@ async function efiFsDownload(path){
   a.download=r.name||"download";
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ 已开始下载 ${escapeHtml(r.name)}</p>`;
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">已开始下载 ${escapeHtml(r.name)}</p>`;
 }
 
 async function efiFsEdit(path){
   const r=await api("POST","/api/efi/read",{path});
-  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">${escapeHtml(r.error)}</p>`;return;}
   if(r.encoding==="binary"){
-    $("efi-fs-status").innerHTML=`<p style="color:var(--warn-text)">⚠️ 二进制文件，不支持在线编辑，请下载后用本地工具修改。</p>`;
+    $("efi-fs-status").innerHTML=`<p style="color:var(--warn-text)">二进制文件，不支持在线编辑，请下载后用本地工具修改。</p>`;
     return;
   }
   efiFsEditPath=path;
@@ -2389,8 +2664,8 @@ async function efiFsSave(){
   if(!efiFsEditPath)return;
   const content=$("efi-fs-editor-text").value;
   const r=await api("POST","/api/efi/write",{path:efiFsEditPath,content});
-  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
-  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">${escapeHtml(r.message)}</p>`;
   $("efi-fs-editor").style.display="none";
   efiFsEditPath="";
   await efiFsRefresh();
@@ -2405,8 +2680,8 @@ function efiFsCancel(){
 async function efiFsDelete(path){
   if(!confirm(`确认删除 ${efiFsBase(path)} ?`))return;
   const r=await api("POST","/api/efi/delete",{path});
-  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
-  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">${escapeHtml(r.message)}</p>`;
   await efiFsRefresh();
 }
 
@@ -2415,8 +2690,8 @@ async function efiFsRename(path){
   const nn=prompt(`重命名 ${old} 为:`,old);
   if(!nn||nn===old)return;
   const r=await api("POST","/api/efi/rename",{path,new_name:nn});
-  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
-  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">${escapeHtml(r.message)}</p>`;
   await efiFsRefresh();
 }
 
@@ -2424,8 +2699,8 @@ async function efiFsMkdir(){
   const nn=prompt("新文件夹名称:","NewFolder");
   if(!nn)return;
   const r=await api("POST","/api/efi/mkdir",{dir:efiFsPath,name:nn});
-  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">❌ ${escapeHtml(r.error)}</p>`;return;}
-  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ ${escapeHtml(r.message)}</p>`;
+  if(r.error){$("efi-fs-status").innerHTML=`<p style="color:var(--danger)">${escapeHtml(r.error)}</p>`;return;}
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">${escapeHtml(r.message)}</p>`;
   await efiFsRefresh();
 }
 
@@ -2448,7 +2723,7 @@ $("efi-fs-file")&&($("efi-fs-file").addEventListener("change",e=>{
   e.target.value="";
 }));
 async function efiFsUploadFiles(files){
-  $("efi-fs-status").innerHTML=`<p style="font-size:.8rem;color:var(--text3)">⏳ 正在上传 ${files.length} 个文件…</p>`;
+  $("efi-fs-status").innerHTML=`<p style="font-size:.8rem;color:var(--text3)">正在上传 ${files.length} 个文件…</p>`;
   let ok=0,fail=0,last="";
   for(const f of files){
     const buf=await f.arrayBuffer();
@@ -2464,7 +2739,7 @@ async function efiFsUploadFiles(files){
     if(r.error){fail++;last=`${f.name}: ${r.error}`;}
     else{ok++;last=r.message;}
   }
-  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">✅ 上传完成: 成功 ${ok} 个${fail?`, 失败 ${fail} 个（${escapeHtml(last)}）`:""}</p>`;
+  $("efi-fs-status").innerHTML=`<p style="color:var(--ok-text)">上传完成: 成功 ${ok} 个${fail?`, 失败 ${fail} 个（${escapeHtml(last)}）`:""}</p>`;
   await efiFsRefresh();
 }
 
@@ -2533,7 +2808,7 @@ async function runLogAnalyze(){
     _logAnalyzeLastResult=r;
     _renderLogResults(r);
   }catch(e){
-    $("log-analyze-results").innerHTML=`<div class="card" style="margin-top:8px;border-left:3px solid #d32f2f"><h3 style="color:#d32f2f">❌ 分析失败</h3><p style="font-size:.8rem;color:var(--text3)">${escapeHtml(e.message)}</p></div>`;
+    $("log-analyze-results").innerHTML=`<div class="card" style="margin-top:8px;border-left:3px solid var(--danger)"><h3 style="color:var(--danger)">分析失败</h3><p style="font-size:.8rem;color:var(--text3)">${escapeHtml(e.message)}</p></div>`;
   }finally{
     btn.disabled=false;ld.style.display="none";
   }
@@ -2542,35 +2817,35 @@ async function runLogAnalyze(){
 function _renderLogResults(r){
   const el=$("log-analyze-results");
   if(!r||!r.errors&&!r.warnings&&!r.suggestions){
-    el.innerHTML=`<div class="card" style="margin-top:8px;border-left:3px solid #388e3c"><h3 style="color:#388e3c">✅ 未发现问题</h3><p style="font-size:.8rem;color:var(--text3)">日志内容看起来正常，共 ${r.line_count||0} 行。</p></div>`;
+    el.innerHTML=`<div class="card" style="margin-top:8px;border-left:3px solid var(--ok)"><h3 style="color:var(--ok)">未发现问题</h3><p style="font-size:.8rem;color:var(--text3)">日志内容看起来正常，共 ${r.line_count||0} 行。</p></div>`;
     return;
   }
 
   let html="";
 
   // 统计卡片
-  const colorMap={error:"#d32f2f",warning:"#f57c00",suggestion:"#1976d2"};
+  const colorMap={error:"var(--danger)",warning:"var(--warn)",suggestion:"var(--info)"};
   const labelMap={error:"错误",warning:"警告",suggestion:"建议"};
   html+=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">`;
   [["errors",r.error_count,`${r.error_count} 个错误`,colorMap.error],
    ["warnings",r.warning_count,`${r.warning_count} 个警告`,colorMap.warning],
    ["suggestions",r.suggestion_count,`${r.suggestion_count} 条建议`,colorMap.suggestion]]
   .forEach(([key,count,label,color])=>{
-    html+=`<div style="flex:1;min-width:120px;padding:12px;border-radius:8px;border-left:3px solid ${color};background:${color}11">
+    html+=`<div style="flex:1;min-width:120px;padding:12px;border-radius:8px;border-left:3px solid ${color};background:var(--bg2)">
       <div style="font-size:.85rem;font-weight:600;color:${color}">${label}</div>
-      <div style="font-size:1.4rem;font-weight:700;color:${color};margin-top:2px">${count}</div>
+      <div style="font-size:1.4rem;font-weight:600;color:${color};margin-top:2px">${count}</div>
     </div>`;
   });
-  html+=`<div style="flex:1;min-width:120px;padding:12px;border-radius:8px;border-left:3px solid #666;background:#66611">
-    <div style="font-size:.85rem;font-weight:600;color:#666">日志行数</div>
-    <div style="font-size:1.4rem;font-weight:700;color:#666;margin-top:2px">${r.line_count||0}</div>
+  html+=`<div style="flex:1;min-width:120px;padding:12px;border-radius:8px;border-left:3px solid var(--text3);background:var(--bg2)">
+    <div style="font-size:.85rem;font-weight:600;color:var(--text3)">日志行数</div>
+    <div style="font-size:1.4rem;font-weight:600;color:var(--text3);margin-top:2px">${r.line_count||0}</div>
   </div></div>`;
 
   // 各类型详情
   const renderItems=(items,color,title)=>{
     if(!items.length)return"";
     let s=`<div style="margin-top:12px"><h3 style="font-size:.85rem;color:${color};margin-bottom:8px">${title}</h3>`;
-    s+=`<div style="max-height:260px;overflow-y:auto;border:1px solid ${color}33;border-radius:6px">`;
+    s+=`<div style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:6px">`;
     items.forEach(item=>{
       s+=`<div style="padding:6px 10px;font-size:.76rem;color:var(--text);border-bottom:1px solid var(--border);font-family:ui-monospace,Consolas,monospace;line-height:1.5">
         <span style="color:${color};margin-right:6px">●</span>${escapeHtml(item)}
@@ -2580,9 +2855,9 @@ function _renderLogResults(r){
     return s;
   };
 
-  html+=renderItems(r.errors,"#d32f2f","❌ 错误（"+r.errors.length+" 条）");
-  html+=renderItems(r.warnings,"#f57c00","⚠️ 警告（"+r.warnings.length+" 条）");
-  html+=renderItems(r.suggestions,"#1976d2","💡 建议（"+r.suggestions.length+" 条）");
+  html+=renderItems(r.errors,"var(--danger)","错误（"+r.errors.length+" 条）");
+  html+=renderItems(r.warnings,"var(--warn)","警告（"+r.warnings.length+" 条）");
+  html+=renderItems(r.suggestions,"var(--info)","建议（"+r.suggestions.length+" 条）");
 
   el.innerHTML=html;
 }
@@ -2593,6 +2868,161 @@ function _renderLogResults(r){
   await _ensureTok();      // 预取 Token，存入 sessionStorage
   es = await _connectSSE(); // 建立 SSE 连接（带 Token）
   await loadSI();await loadTasks();
+})();
+// ── 选择框增强：包成可控下拉，原生 select 仍是唯一数据/事件源 ──
+(()=>{
+  const SVG=(n,c)=>`<svg class="${c}"><use href="#i-${n}"></use></svg>`;
+  const optVal=o=>o.hasAttribute("value")?o.getAttribute("value"):o.text;
+  const closeAll=()=>document.querySelectorAll(".hs.hs-open").forEach(w=>w.classList.remove("hs-open"));
+
+  // 程序化 sel.value=... 不触发 change / MutationObserver，拦截 setter 同步显示层
+  const d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value");
+  Object.defineProperty(HTMLSelectElement.prototype,"value",{
+    configurable:true,enumerable:d.enumerable,get:d.get,
+    set(v){ d.set.call(this,v); if(this._hsSync) this._hsSync(); }
+  });
+
+  function sync(sel){
+    const w=sel._hsWrap; if(!w) return;
+    const tr=w.querySelector(".hs-trigger"),lb=w.querySelector(".hs-label"),pn=w.querySelector(".hs-panel");
+    const cur=sel.value, opts=Array.from(sel.options);
+    let label="";
+    pn.innerHTML=opts.map(o=>{
+      const v=optVal(o),t=o.text,on=v===cur;
+      if(on) label=t;
+      return `<div class="hs-opt${on?" sel":""}" data-v="${escapeHtml(v)}" role="option" aria-selected="${on}">${SVG("check","hs-check")}<span class="hs-txt">${escapeHtml(t)}</span></div>`;
+    }).join("") || `<div class="hs-empty" style="padding:8px;font-size:.82rem">暂无选项</div>`;
+    lb.textContent=label||"选择…";
+    lb.classList.toggle("ph",!label);
+    tr.disabled=sel.disabled;
+    w.classList.toggle("is-disabled",sel.disabled);
+    w.querySelectorAll(".hs-opt.cur").forEach(o=>o.classList.remove("cur"));
+  }
+
+  function enhance(sel){
+    if(sel._hsWrap||!sel.parentNode) return;
+    const w=document.createElement("div");
+    w.className="hs";
+    const st=sel.getAttribute("style");
+    if(st) w.setAttribute("style",st);
+    sel.removeAttribute("style");
+    // 先挂标记，避免 appendChild(sel) 触发 body observer 重入
+    sel._hsWrap=w; sel._hsSync=()=>sync(sel);
+    const tr=document.createElement("button");
+    tr.type="button"; tr.className="hs-trigger"; tr.setAttribute("aria-haspopup","listbox");
+    tr.innerHTML=`<span class="hs-label"></span>${SVG("chevron-down","hs-caret")}`;
+    const pn=document.createElement("div");
+    pn.className="hs-panel"; pn.setAttribute("role","listbox");
+    w.appendChild(tr); w.appendChild(pn);
+    sel.parentNode.insertBefore(w,sel);
+    w.appendChild(sel);
+    sel.classList.add("hs-native");
+    sync(sel);
+
+    tr.addEventListener("click",e=>{
+      e.stopPropagation();
+      if(sel.disabled) return;
+      const open=w.classList.contains("hs-open");
+      closeAll();
+      if(!open){
+        sync(sel);
+        w.classList.add("hs-open");
+        const first=w.querySelector(".hs-opt.sel");
+        if(first) first.scrollIntoView({block:"nearest"});
+      }
+    });
+    pn.addEventListener("click",e=>{
+      const o=e.target.closest(".hs-opt"); if(!o) return;
+      sel.value=o.dataset.v;
+      sel.dispatchEvent(new Event("change",{bubbles:true}));
+      sync(sel); closeAll(); tr.focus();
+    });
+    sel.addEventListener("change",()=>sync(sel));
+    new MutationObserver(()=>sync(sel)).observe(sel,{
+      childList:true,subtree:true,attributes:true,attributeFilter:["selected","disabled"]
+    });
+  }
+
+  document.addEventListener("click",e=>{ if(!e.target.closest(".hs")) closeAll(); });
+  document.addEventListener("keydown",e=>{
+    const w=document.querySelector(".hs.hs-open"); if(!w) return;
+    if(e.key==="Escape"){ closeAll(); w.querySelector(".hs-trigger").focus(); return; }
+    const opts=Array.from(w.querySelectorAll(".hs-opt"));
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+      e.preventDefault();
+      let i=opts.findIndex(o=>o.classList.contains("cur"));
+      i=i<0?(e.key==="ArrowDown"?-1:0):i+(e.key==="ArrowDown"?1:-1);
+      i=Math.max(0,Math.min(opts.length-1,i));
+      opts.forEach(o=>o.classList.remove("cur"));
+      if(opts[i]){ opts[i].classList.add("cur"); opts[i].scrollIntoView({block:"nearest"}); }
+    }else if(e.key==="Enter"){
+      const o=w.querySelector(".hs-opt.cur");
+      if(o){ e.preventDefault(); o.click(); }
+    }
+  });
+
+  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{
+    if(n.nodeType!==1) return;
+    if(n.tagName==="SELECT") enhance(n);
+    else if(n.querySelectorAll) n.querySelectorAll("select").forEach(enhance);
+  }))).observe(document.body,{childList:true,subtree:true});
+  document.querySelectorAll("select").forEach(enhance);
+})();
+// ── B: 侧栏筛选 + 分组折叠（折叠状态持久化） ──
+(()=>{
+  const navEl=document.querySelector(".sidebar");
+  const filter=document.getElementById("nav-filter");
+  if(!navEl||!filter) return;
+  const heads=Array.from(navEl.querySelectorAll(".ng"));
+  const groups=heads.map((ng,i)=>{
+    const items=[];
+    let n=ng.nextElementSibling;
+    while(n&&!n.classList.contains("ng")){
+      if(n.classList.contains("ni")) items.push(n);
+      n=n.nextElementSibling;
+    }
+    return {ng,items,collapsed:i>=2};
+  });
+  let saved={};
+  try{ saved=JSON.parse(localStorage.getItem("efi-nav-groups")||"{}"); }catch(e){}
+  groups.forEach((g,i)=>{ if(typeof saved[i]==="boolean") g.collapsed=saved[i]; });
+  const save=()=>{ try{ localStorage.setItem("efi-nav-groups",JSON.stringify(groups.map(g=>g.collapsed))); }catch(e){} };
+
+  window.filterNav=function(){
+    const term=(filter.value||"").trim().toLowerCase();
+    const mobile=window.matchMedia("(max-width:680px)").matches;
+    const filtering=term.length>0;
+    groups.forEach(g=>{
+      const open=filtering||!g.collapsed;
+      let matched=0;
+      g.items.forEach(it=>{
+        const text=(it.textContent||"").toLowerCase();
+        const key=(it.getAttribute("data-tab")||"").toLowerCase();
+        const match=!filtering||text.includes(term)||key.includes(term);
+        if(match) matched++;
+        const show=mobile||(open&&match);
+        it.classList.toggle("nav-hidden",!show);
+      });
+      g.ng.classList.toggle("nav-hidden",mobile||(filtering&&matched===0));
+      g.ng.classList.toggle("collapsed",!mobile&&!filtering&&g.collapsed);
+    });
+  };
+  heads.forEach((ng,i)=>ng.addEventListener("click",()=>{
+    groups[i].collapsed=!groups[i].collapsed;
+    save(); window.filterNav();
+  }));
+  // 切换页面时展开当前页所在组，避免侧栏高亮消失；折叠操作不触发
+  new MutationObserver(ms=>{
+    if(!ms.some(m=>m.target.classList&&m.target.classList.contains("ni")&&m.target.classList.contains("active")
+      &&!(m.oldValue||"").split(/\s+/).includes("active"))) return;
+    const act=navEl.querySelector(".ni.active");
+    if(!act) return;
+    const g=groups.find(g=>g.items.includes(act));
+    if(g&&g.collapsed){ g.collapsed=false; save(); window.filterNav(); }
+  }).observe(navEl,{subtree:true,attributes:true,attributeFilter:["class"],attributeOldValue:true});
+  window.addEventListener("resize",()=>window.filterNav());
+  filter.addEventListener("input",window.filterNav);
+  window.filterNav();
 })();
 </script>
 </body>

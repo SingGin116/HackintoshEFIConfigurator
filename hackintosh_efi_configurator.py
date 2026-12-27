@@ -1034,8 +1034,14 @@ def _mac_verify_image(dmgpath: Path, cnkpath: Path, progress_cb=None):
                 raise RuntimeError(f"块 {idx} 大小不符")
             if hashlib.sha256(chunk).digest() != csha:
                 raise RuntimeError(f"块 {idx} SHA256 校验失败")
+        # 数据区之后可能还有 UDIF 尾部结构：嵌入 XML plist 元数据 + 末尾 512 字节 koly trailer。
+        # chunklist 只描述数据区、不含这段结构，属正常情况，应放行。
+        # 判定依据 UDIF 规范：文件末尾固定 512 字节以魔数 b"koly" 开头。
+        # 若尾部不是合法 koly trailer（例如被拼接了额外数据），仍判定为异常。
         if dmgf.read(1) != b"":
-            raise RuntimeError("镜像文件大于 chunklist 描述")
+            dmgf.seek(-512, 2)
+            if dmgf.read(4) != b"koly":
+                raise RuntimeError("镜像文件大于 chunklist 描述（且缺少 UDIF koly trailer）")
 
 
 def macrecovery_download(board_id: str, mlb: str, os_type: str,
@@ -1091,55 +1097,107 @@ _RECOVERY_GUIDE_HTML = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>macOS Recovery 镜像使用说明 — Hackintosh EFI Configurator</title>
-<style>
+<link rel="icon" type="image/png" href="/Image/logo-64.png">
+<style>  /* ── 设计令牌（与主页面统一：emil-design-eng / apple-design） ── */
+  :root{
+    --ease-out:cubic-bezier(0.23,1,0.32,1);
+    --ease-in-out:cubic-bezier(0.77,0,0.175,1);
+    --dur-press:140ms;--dur-ui:180ms;
+    --shadow-sm:0 1px 2px rgba(0,0,0,.28);
+    --shadow-md:0 4px 14px rgba(0,0,0,.30);
+    /* 中性 ramp（ink）：chrome 安静，丰富度留给目录树与步骤内容 */
+    --bg:#0b0d14;--bg2:#11141c;--bg3:#07080d;--bg4:#1a1e28;
+    --text:#eef0f5;--text2:#a3a9b8;--text3:#7a8296;
+    --border:rgba(238,240,245,.08);
+    --accent:#00d4aa;--on-accent:#07120e;
+    --danger:#e5484d;--warn:#d6a94a;
+    --hl:var(--accent);--hl2:var(--text2);
+    --code-bg:var(--bg4);--pre-bg:var(--bg2);--pre-border:var(--border);
+    --font-ui:"Noto Sans SC","PingFang SC","Microsoft YaHei",'Segoe UI',system-ui,sans-serif;
+    --mono:"JetBrains Mono","Cascadia Code",Consolas,"Noto Sans SC",monospace;
+  }
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;
-       background:#1a1a2e;color:#e0e0e0;line-height:1.7;padding:20px;max-width:900px;margin:0 auto}
-  h1{text-align:center;color:#7ec8e3;margin-bottom:8px;font-size:1.5rem}
-  h2{color:#7ec8e3;margin-top:28px;margin-bottom:10px;font-size:1.15rem;border-bottom:1px solid #333;padding-bottom:6px}
-  h3{color:#a8d8ea;margin-top:18px;margin-bottom:8px;font-size:.98rem}
-  p{margin-bottom:10px;font-size:.88rem;color:#ccc}
-  code{background:#16213e;color:#e94560;padding:2px 6px;border-radius:3px;font-size:.82rem;font-family:"Fira Code","Cascadia Code",Consolas,monospace}
-  pre{background:#0f3460;border:1px solid #1a1a4e;border-radius:8px;padding:14px;overflow-x:auto;margin:10px 0}
-  pre code{background:none;color:#a8d8ea;padding:0;font-size:.8rem}
-  .tip{background:rgba(126,200,227,.08);border-left:3px solid #7ec8e3;border-radius:4px;padding:12px 16px;margin:12px 0}
-  .tip-title{color:#7ec8e3;font-weight:600;margin-bottom:4px}
-  .warn{background:rgba(233,69,80,.08);border-left:3px solid #e94560;border-radius:4px;padding:12px 16px;margin:12px 0}
-  .warn-title{color:#e94560;font-weight:600;margin-bottom:4px}
-  .step{display:flex;gap:12px;margin:14px 0;align-items:flex-start}
-  .step-num{background:#7ec8e3;color:#1a1a2e;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.82rem;flex-shrink:0;margin-top:2px}
+  body{font-family:var(--font-ui);
+       font-optical-sizing:auto;background:var(--bg);color:var(--text);line-height:1.7;letter-spacing:0;line-break:strict;
+       font-variant-numeric:tabular-nums;padding:24px;max-width:896px;margin:0 auto}
+  h1{text-align:center;color:var(--text);margin-bottom:8px;font-size:1.5rem;font-weight:600;line-height:1.3;letter-spacing:0;text-wrap:balance}
+  h2{color:var(--text);margin-top:32px;margin-bottom:12px;font-size:1.125rem;font-weight:600;line-height:1.4;border-bottom:1px solid var(--border);padding-bottom:8px;letter-spacing:0;text-wrap:balance}
+  h3{color:var(--text2);margin-top:16px;margin-bottom:8px;font-size:.875rem;font-weight:500;line-height:1.5}
+  p{margin-bottom:12px;font-size:.875rem;color:var(--text2)}
+  code{background:var(--code-bg);color:var(--accent);padding:2px 4px;border-radius:4px;font-size:.75rem;font-family:var(--mono)}
+  pre{background:var(--pre-bg);border:1px solid var(--pre-border);border-radius:8px;padding:16px;overflow-x:auto;margin:12px 0;box-shadow:var(--shadow-sm)}
+  pre code{background:none;color:var(--text2);padding:0;font-size:.75rem}
+  .tip{background:var(--bg2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:12px 16px;margin:12px 0}
+  .tip-title{color:var(--accent);font-weight:500;font-size:.875rem;margin-bottom:4px}
+  .warn{background:var(--bg2);border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:8px;padding:12px 16px;margin:12px 0}
+  .warn-title{color:var(--warn);font-weight:500;font-size:.875rem;margin-bottom:4px}
+  .step{display:flex;gap:12px;margin:16px 0;align-items:flex-start}
+  /* 签名细节：等宽 keycap 承载步骤号，与主页面键名样式一致 */
+  .step-num{background:var(--bg4);color:var(--accent);border:1px solid var(--border);width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:400;font-size:.875rem;flex-shrink:0;margin-top:4px}
   .step-body{flex:1}
-  .tree{font-family:"Fira Code","Cascadia Code",Consolas,monospace;font-size:.78rem;color:#a8d8ea;line-height:1.8;white-space:pre}
-  .tree .dir{color:#7ec8e3;font-weight:600}
-  .tree .file{color:#ccc}
-  .tree .hl{color:#e94560;font-weight:600}
+  .tree{font-family:var(--mono);font-size:.75rem;color:var(--text2);line-height:1.8;white-space:pre}
+  .tree .dir{color:var(--text);font-weight:500}
+  .tree .file{color:var(--text2)}
+  .tree .hl{color:var(--accent);font-weight:500}
   .back{text-align:center;margin-top:24px}
-  .back a{display:inline-block;background:#7ec8e3;color:#1a1a2e;text-decoration:none;padding:8px 20px;border-radius:6px;font-size:.85rem;font-weight:600;transition:opacity .2s}
-  .back a:hover{opacity:.85}
+  /* 返回按钮：明确属性 + 按压反馈，动效可中断 */
+  .back a{display:inline-block;background:var(--accent);color:var(--on-accent);text-decoration:none;padding:8px 20px;border-radius:8px;font-size:.875rem;font-weight:500;
+    box-shadow:var(--shadow-sm);
+    transition:transform var(--dur-press) var(--ease-out),opacity var(--dur-ui) var(--ease-out),box-shadow var(--dur-ui) var(--ease-out)}
+  .back a:active{transform:scale(.97)}
+  @media (hover:hover) and (pointer:fine){
+    .back a:hover{opacity:.85;box-shadow:var(--shadow-md)}
+  }
+  /* 减少动态效果：保留透明度过渡，去掉位移 */
+  @media (prefers-reduced-motion:reduce){
+    .back a:active{transform:none}
+    .back a{transition-duration:.01ms}
+  }
+  /* ── Liquid Glass（说明页：柔和折射底 + 内容卡玻璃 + 圆滑控件） ── */
+  :root{
+    --glass-blur:blur(16px) saturate(150%);
+    --glass-surface:rgba(22,26,36,.58);
+    --glass-border:rgba(255,255,255,.11);
+    --glass-hi:rgba(255,255,255,.11);
+    --glass-hi-grad:rgba(255,255,255,.08);
+    --glass-shadow:0 10px 28px rgba(0,0,0,.24);
+    --glass-glow-a:rgba(0,212,170,.09);
+    --glass-glow-b:rgba(94,124,226,.08);
+  }
+  body{background-image:radial-gradient(1000px 560px at 6% -10%,var(--glass-glow-a),transparent 62%),
+                        radial-gradient(860px 660px at 100% 6%,var(--glass-glow-b),transparent 60%);
+    background-attachment:fixed}
+  pre,.tip,.warn{background:var(--glass-surface);border-color:var(--glass-border);border-radius:14px;
+    box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow);
+    -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+  .step-num{border-radius:9px}
+  /* 返回按钮是实色 accent 主按钮，只留 1px 细高光 */
+  .back a{border-radius:999px;background-image:none;
+    box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
 </style>
 </head>
 <body>
 
-<h1>💿 macOS Recovery 镜像使用说明</h1>
-<p style="text-align:center;color:#888;font-size:.82rem">
+<h1>macOS Recovery 镜像使用说明</h1>
+<p style="text-align:center;color:var(--text3);font-size:.82rem">
   本工具下载的 Recovery 镜像可用于通过 OpenCore 引导安装 macOS
 </p>
 
-<h2>📦 下载后的文件结构</h2>
+<h2>下载后的文件结构</h2>
 <p>下载完成后，文件保存在工具目录下的 <code>macOS/</code> 文件夹中，结构如下：</p>
 <pre class="tree"><span class="dir">HackintoshEFI/</span>
 └── <span class="dir">macOS/</span>
-    └── <span class="dir">macOS_Tahoe_(26)/</span>          <span style="color:#555">← 外层文件夹（区分版本）</span>
-        └── <span class="dir hl">com.apple.recovery.boot/</span>  <span style="color:#555">← 恢复镜像文件夹</span>
-            ├── <span class="file">BaseSystem.dmg</span>          <span style="color:#555">← Recovery 主镜像</span>
-            └── <span class="file">BaseSystem.chunklist</span>    <span style="color:#555">← 校验文件</span></pre>
+    └── <span class="dir">macOS_Tahoe_(26)/</span>          <span style="color:var(--text3)">← 外层文件夹（区分版本）</span>
+        └── <span class="dir hl">com.apple.recovery.boot/</span>  <span style="color:var(--text3)">← 恢复镜像文件夹</span>
+            ├── <span class="file">BaseSystem.dmg</span>          <span style="color:var(--text3)">← Recovery 主镜像</span>
+            └── <span class="file">BaseSystem.chunklist</span>    <span style="color:var(--text3)">← 校验文件</span></pre>
 
 <div class="tip">
-  <div class="tip-title">💡 文件夹说明</div>
+  <div class="tip-title">文件夹说明</div>
   <p style="margin:0">外层文件夹（如 <code>macOS_Tahoe_(26)</code>）仅用于在本地区分不同版本的镜像。<strong>实际需要使用的是里面的 <code>com.apple.recovery.boot</code> 文件夹</strong>。</p>
 </div>
 
-<h2>🔧 如何使用 Recovery 镜像</h2>
+<h2>如何使用 Recovery 镜像</h2>
 
 <div class="step">
   <div class="step-num">1</div>
@@ -1204,7 +1262,7 @@ _RECOVERY_GUIDE_HTML = r"""<!DOCTYPE html>
   </div>
 </div>
 
-<h2>⚠️ 注意事项</h2>
+<h2>注意事项</h2>
 
 <div class="warn">
   <div class="warn-title">FAT32 分区限制</div>
@@ -1221,10 +1279,10 @@ _RECOVERY_GUIDE_HTML = r"""<!DOCTYPE html>
   <p style="margin:0">确保 <code>config.plist</code> 中 <code>Booter</code> → <code>Patch</code> 和 <code>Misc</code> → <code>Security</code> → <code>ScanPolicy</code> 没有屏蔽 Recovery。默认配置通常不需要额外调整。</p>
 </div>
 
-<h2>🔗 相关链接</h2>
+<h2>相关链接</h2>
 <p style="font-size:.82rem">
-  • <a href="https://dortania.github.io/OpenCore-Install-Guide/" target="_blank" style="color:#7ec8e3">OpenCore 安装指南（官方英文）</a><br>
-  • <a href="https://dortania.github.io/OpenCore-Post-Install/" target="_blank" style="color:#7ec8e3">OpenCore 安装后配置指南</a>
+  • <a href="https://dortania.github.io/OpenCore-Install-Guide/" target="_blank" style="color:var(--accent)">OpenCore 安装指南（官方英文）</a><br>
+  • <a href="https://dortania.github.io/OpenCore-Post-Install/" target="_blank" style="color:var(--accent)">OpenCore 安装后配置指南</a>
 </p>
 
 <div class="back">
@@ -1461,14 +1519,44 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
                 sse_clients.pop(cid, None)
 
     # ── 页面 ──────────────────────────────────
+    # 页面模块按源文件 mtime 热加载：改完 .py 直接刷新浏览器即可看到新版，
+    # 不必重启服务（旧进程 sys.modules 会缓存 import 结果）。
+    _page_cache_lock = threading.Lock()
+    _page_cache = {}
+
+    @classmethod
+    def _page_html(cls, module_name, attr):
+        import importlib
+        import importlib.util
+        with cls._page_cache_lock:
+            mod = importlib.import_module(module_name)
+            src = mod.__file__ or ""
+            if src.endswith((".pyc", ".pyo")):
+                try:
+                    src = importlib.util.source_from_cache(src)
+                except Exception:
+                    pass
+            try:
+                mtime = os.path.getmtime(src)
+            except OSError:
+                return getattr(mod, attr)
+            hit = cls._page_cache.get(module_name)
+            if hit is not None and hit[0] == mtime:
+                return hit[1]
+            try:
+                mod = importlib.reload(mod)
+            except Exception as e:
+                print("[hotreload] %s reload failed: %s" % (module_name, e), file=sys.stderr)
+                return hit[1] if hit else getattr(mod, attr)
+            cls._page_cache[module_name] = (mtime, getattr(mod, attr))
+            return cls._page_cache[module_name][1]
+
     def _page_index(self):
-        from efi_frontend import HTML_PAGE
         # Token 不再嵌入 HTML，由前端主动请求 /api/token（仅本机可访问）
-        self._html(HTML_PAGE)
+        self._html(self._page_html("efi_frontend", "HTML_PAGE"))
 
     def _page_editor(self):
-        from efi_editor_page import EDITOR_PAGE
-        self._html(EDITOR_PAGE)
+        self._html(self._page_html("efi_editor_page", "EDITOR_PAGE"))
 
     def _page_recovery_guide(self):
         self._html(_RECOVERY_GUIDE_HTML)

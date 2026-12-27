@@ -1,5 +1,7 @@
 # Hackintosh EFI Configurator
 
+<p align="center"><img src="Image/logo-256.png" alt="HEC Logo" width="128"></p>
+
 纯 Python 标准库实现的黑苹果 EFI 配置 Web 工具，零第三方依赖，浏览器即界面。
 
 ## ✨ 功能

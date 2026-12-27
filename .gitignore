@@ -25,3 +25,7 @@ Backups/
 # 下载的 macOS Recovery 镜像（大文件，不应入仓）
 HackintoshEFI/macOS/
 HackintoshEFI/OpenCore/
+
+hec-ai/node_modules/
+hec-ai/package-lock.json
+.env
