@@ -4522,7 +4522,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), EFIHandler)
     url = f"http://localhost:{PORT}"
     print("=" * 60)
-    print("     Hackintosh EFI Configurator  v1.0")
+    print("     Hackintosh EFI Configurator  v2.0")
     print("=" * 60)
     print(f"  本地访问:  {url}")
     print(f"  工作目录:  {BASE_DIR}")
