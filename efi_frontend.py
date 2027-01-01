@@ -593,9 +593,9 @@ header{position:relative;z-index:80}
 <!-- OpenCore .efi -->
 <div id="tab-oc" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-wrench"></use></svg>下载 OpenCore</h2>
-    <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
-      <div id="oc-latest" class="ai" style="flex:1;min-width:0">正在获取最新版本…</div>
-      <button class="btn bw sm" onclick="loadOCRel(true)" title="忽略缓存，重新从 GitHub 获取最新版本信息"><svg class="i"><use href="#i-refresh"></use></svg>重新获取</button>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <div id="oc-latest" class="ai" style="flex:1 1 240px;min-width:0;margin-bottom:0">正在获取最新版本…</div>
+      <button class="btn bw sm" style="flex:0 0 auto" onclick="loadOCRel(true)" title="忽略缓存，重新从 GitHub 获取最新版本信息"><svg class="i"><use href="#i-refresh"></use></svg>重新获取</button>
     </div>
     <div class="fr">
       <div><label>架构</label>
