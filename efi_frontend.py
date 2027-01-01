@@ -91,7 +91,7 @@ header h1{font-size:1.125rem;font-weight:600;color:var(--text);letter-spacing:0;
 .sidebar{width:256px;min-height:0;background:var(--bg3);border-right:1px solid var(--border);padding:8px 0 48px 0;flex-shrink:0;overflow-y:auto}
 .ng{padding:4px 16px;font-family:var(--mono);font-size:.75rem;color:var(--text3);letter-spacing:0;margin-top:24px}
 .ng+.ni{margin-top:8px}
-.ni{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 16px;cursor:pointer;color:var(--text2);font-size:.875rem;border-left:3px solid transparent;
+.ni{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 16px;cursor:pointer;user-select:none;-webkit-user-select:none;color:var(--text2);font-size:.875rem;border-left:3px solid transparent;
   transition:background-color var(--dur-ui) var(--ease-out),color var(--dur-ui) var(--ease-out),border-left-color var(--dur-ui) var(--ease-out)}
 .ni:hover{background:var(--bg4);color:var(--text);border-left-color:var(--border)}
 .ni.active{background:var(--bg4);color:var(--text);border-left-color:var(--accent)}
