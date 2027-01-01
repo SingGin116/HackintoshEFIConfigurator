@@ -1151,6 +1151,9 @@ _RECOVERY_GUIDE_HTML = r"""<!DOCTYPE html>
   /* 返回按钮是实色 accent 主按钮，只留 1px 细高光 */
   .back a{border-radius:999px;background-image:none;
     box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+/* ── unslop polish（第二轮：沿用既有方向，只收敛审计发现的离群处） ── */
+/* Color：提示框彩色边改为 accent hairline，语义交给标题文字 */
+.tip,.warn{border-left-width:1px}
 </style>
 </head>
 <body>

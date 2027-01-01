@@ -297,6 +297,12 @@ body{background-image:radial-gradient(1100px 620px at 8% -12%,var(--glass-glow-a
 /* 浮层菜单要压住背后文字，半透明玻璃底会与主体内容叠字影响可读性 */
 .hs-panel{background:rgba(26,30,40,.97)}
 [data-theme="light"] .hs-panel{background:rgba(255,255,255,.97)}
+/* ── unslop polish（第二轮：沿用既有方向，只收敛审计发现的离群处） ── */
+/* Spacing/Layout：控件成组换行，中文标签不再被压成竖排；浮层仍不被裁剪 */
+.toolbar{flex-wrap:wrap;height:auto;min-height:36px;row-gap:4px}
+.tb-btn,.file-selector,.file-selector .hs,.tb-sep{white-space:nowrap;flex-shrink:0}
+.tb-btn{gap:6px}
+.toolbar > div:last-child{margin-left:auto}
 </style>
 </head>
 <body>
@@ -375,9 +381,9 @@ body{background-image:radial-gradient(1100px 620px at 8% -12%,var(--glass-glow-a
     <button class="tb-btn" onclick="refreshFileList()" title="刷新文件列表"><svg class="i"><use href="#i-refresh"></use></svg></button>
   </div>
   <!-- 外部文件夹 -->
-  <div style="display:flex;align-items:center;gap:3px;margin-left:8px">
+  <div style="display:flex;align-items:center;gap:4px;margin-left:8px">
     <input id="extDirInput" type="text" placeholder="外部文件夹路径..."
-      style="background:var(--bg);border:1px solid var(--border2);color:var(--text);border-radius:3px;padding:3px 8px;font-size:.75rem;width:220px"
+      style="background:var(--bg);border:1px solid var(--border2);color:var(--text);border-radius:4px;padding:4px 8px;font-size:.75rem;width:220px"
       onkeydown="if(event.key==='Enter')openExtDir()">
     <button class="tb-btn" onclick="openExtDir()" title="打开外部文件夹">打开</button>
     <button class="tb-btn" onclick="resetToLocal()" title="返回项目目录"><svg class="i"><use href="#i-home"></use></svg></button>
@@ -394,9 +400,9 @@ body{background-image:radial-gradient(1100px 620px at 8% -12%,var(--glass-glow-a
   <button class="tb-btn" onclick="moveSelectedDown()" id="btnDown" disabled><svg class="i"><use href="#i-arrow-down"></use></svg>下移</button>
   <div class="tb-spacer"></div>
   <!-- 搜索 -->
-  <div style="display:flex;align-items:center;gap:5px">
-    <input id="searchInput" type="text" placeholder="搜索键名..." style="background:var(--bg);border:1px solid var(--border2);color:var(--text);border-radius:3px;padding:3px 8px;font-size:.78rem;width:170px" oninput="doSearch(this.value)" onkeydown="searchNav(event)">
-    <span id="searchCount" style="font-size:.72rem;color:var(--text4)"></span>
+  <div style="display:flex;align-items:center;gap:4px">
+    <input id="searchInput" type="text" placeholder="搜索键名..." style="background:var(--bg);border:1px solid var(--border2);color:var(--text);border-radius:4px;padding:4px 8px;font-size:.78rem;width:170px" oninput="doSearch(this.value)" onkeydown="searchNav(event)">
+    <span id="searchCount" style="font-size:.75rem;color:var(--text4)"></span>
   </div>
 </div>
 <!-- 主体 -->
@@ -786,7 +792,7 @@ function renderAddPanel(parentType){
   const isArr = parentType === 'array';
   return '<div class="add-panel">' +
     '<h4>添加子项</h4>' +
-    (!isArr ? '<div class="field-group"><div class="field-label">键名</div><input class="field-input" id="addKey" placeholder="新键名" style="margin-bottom:6px"></div>' : '') +
+    (!isArr ? '<div class="field-group"><div class="field-label">键名</div><input class="field-input" id="addKey" placeholder="新键名" style="margin-bottom:8px"></div>' : '') +
     '<div class="field-group"><div class="field-label">类型</div><div class="type-select" id="addTypeSelect">' +
     ['string','integer','real','boolean','data','dict','array'].map(t=>
       '<div class="type-opt ' + (t==='string'?'active':'') + '" onclick="selectAddType(\'' + t + '\')">' + typeLabel(t) + '</div>'
