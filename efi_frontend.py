@@ -373,6 +373,22 @@ header{position:relative;z-index:80}
   .sb > div{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
   .sb > div:last-child{flex:1}
 }
+/* 卡片透光：浅色主题降低白色填充，让环境光晕经玻璃层折射出层次 */
+[data-theme="light"]{
+  --glass-surface:rgba(255,255,255,.34);
+  --glass-chrome:rgba(255,255,255,.60);
+  --glass-side:rgba(247,249,253,.46);
+  --glass-border:rgba(255,255,255,.70);
+  --glass-hi:rgba(255,255,255,.85);
+  --glass-shadow:0 12px 32px rgba(16,24,40,.07);
+  --glass-glow-a:rgba(0,140,116,.14);
+  --glass-glow-b:rgba(90,130,220,.12);
+}
+[data-theme="light"] .card{
+  -webkit-backdrop-filter:blur(26px) saturate(180%);
+  backdrop-filter:blur(26px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(16,24,40,.035),inset 0 0 0 1px rgba(16,24,40,.05),var(--glass-shadow)
+}
 </style>
 </head>
 <body>
