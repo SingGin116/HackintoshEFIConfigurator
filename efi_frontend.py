@@ -527,7 +527,6 @@ header{position:relative;z-index:80}
 <!-- 平台向导 -->
 <div id="tab-wizard" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-wand"></use></svg>平台配置向导</h2>
-    <p style="font-size:.82rem;color:var(--text3);margin-bottom:12px">选择平台后自动推荐 Kext / SSDT / Drivers，并一键写入 config.plist Quirks</p>
     <div class="fr">
       <div><label>平台类型</label>
         <select id="wz-p" onchange="wzPreview()">
@@ -632,7 +631,6 @@ header{position:relative;z-index:80}
   </div>
   <!-- 本地导入 -->
   <div class="card"><h2><svg class="i"><use href="#i-folder"></use></svg>导入本地 Kext</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">将电脑上已有的 <code>.kext</code> 文件夹复制到工作目录，并可一键部署到 EFI/OC/Kexts/</p>
     <div class="fr" style="align-items:flex-end">
       <div><label>本地 .kext 路径</label>
         <input id="kext-local-path" placeholder="例如 C:\Users\xxx\Downloads\Lilu.kext"></div>
@@ -659,7 +657,6 @@ header{position:relative;z-index:80}
 <div id="tab-acpi" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-clipboard"></use></svg>SSDT 目录 <span style="flex:1"></span>
     <button class="btn bs sm ico" onclick="loadACPI()"><svg class="i"><use href="#i-refresh"></use></svg></button></h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">预编译 SSDT 来自 dortania Getting-Started-With-ACPI，下载后可一键注册到 config.plist</p>
     <div id="acpi-grid" class="g2">加载中…</div>
   </div>
   <div class="card"><h2><svg class="i"><use href="#i-folder-open"></use></svg>已下载的 SSDT <span style="flex:1"></span>
@@ -677,7 +674,7 @@ header{position:relative;z-index:80}
 <!-- Drivers -->
 <div id="tab-drv" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-plug"></use></svg>UEFI.Drivers 配置</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">勾选要注册的 Driver，可拖拽排序（OpenRuntime.efi 应排在前面）</p>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">可拖拽排序，OpenRuntime.efi 应排在前面</p>
     <button class="btn bs sm" onclick="loadDrvCfg()" style="margin-bottom:12px"><svg class="i"><use href="#i-refresh"></use></svg>加载当前配置</button>
     <div id="drv-info" class="ai" style="display:none"></div>
     <div id="drv-list" style="display:none">
@@ -748,10 +745,7 @@ header{position:relative;z-index:80}
 <!-- macOS 镜像 -->
 <div id="tab-macos" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-disc"></use></svg>macOS Recovery 镜像下载</h2>
-    <p style="font-size:.8rem;color:var(--text2);margin:0 0 12px">
-      通过 Apple 官方 macrecovery 接口下载 Recovery 镜像（BaseSystem.dmg + chunklist），
-      无需额外工具，全程在线完成，文件保存至 <code>~/HackintoshEFI/macOS/</code>
-    </p>
+    <p style="font-size:.8rem;color:var(--text2);margin:0 0 12px">文件保存至 <code>~/HackintoshEFI/macOS/</code>，用法见下方「下载完成后怎么用？」</p>
     <div id="macos-ver-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:12px"></div>
     <div class="fr" style="align-items:center;gap:10px">
       <button class="btn bw" onclick="startMacos()" id="macos-dl-btn" disabled><svg class="i"><use href="#i-disc"></use></svg>开始下载</button>
@@ -830,10 +824,7 @@ header{position:relative;z-index:80}
     <!-- GitHub 加速 -->
     <div style="margin-bottom:16px">
       <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)"><svg class="i"><use href="#i-terminal"></use></svg>GitHub 下载加速</h3>
-      <p style="font-size:.78rem;color:var(--text2);margin:0 0 10px">
-        使用内置加速节点反代 GitHub Release / Raw / API 请求，解决国内访问慢的问题。
-        下载时<strong>只使用选定的节点</strong>，不会再自动尝试其他镜像或回退直连。
-      </p>
+      <p style="font-size:.78rem;color:var(--text2);margin:0 0 10px">下载只使用选定节点，不会自动回退直连</p>
       <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <label style="font-size:.8rem;color:var(--text2)">节点选择（全部可用节点）</label>
@@ -854,9 +845,6 @@ header{position:relative;z-index:80}
     <!-- 加速节点可用性检测 -->
     <div style="margin-bottom:16px">
       <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)"><svg class="i"><use href="#i-globe"></use></svg>节点可用性</h3>
-      <p style="font-size:.78rem;color:var(--text2);margin:0 0 10px">
-        逐个测试内置节点能否取回 GitHub 文件，列出可用节点与响应延迟。进入设置页会自动测一遍，或直接选用列表中可用的节点。
-      </p>
       <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
         <button class="btn bw" onclick="probeNodes()"><svg class="i"><use href="#i-refresh"></use></svg>重新检测</button>
         <span id="gh-probe-sum" style="font-size:.78rem;color:var(--text3)">等待检测</span>
@@ -878,7 +866,6 @@ header{position:relative;z-index:80}
 <div id="tab-credits" class="tc">
   <div class="card">
     <h2><svg class="i"><use href="#i-star"></use></svg>鸣谢列表</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:16px">感谢以下朋友对 HEC 项目的测试与贡献</p>
     <div id="credits-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px">
       <p style="color:var(--text4);font-size:.82rem">加载中…</p>
     </div>
@@ -891,7 +878,6 @@ header{position:relative;z-index:80}
 <div id="tab-projects" class="tc">
   <div class="card">
     <h2><svg class="i"><use href="#i-folder"></use></svg>项目列表</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">管理多个 EFI 配置项目，每个项目独立存储。</p>
     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
       <input id="proj-new-name" placeholder="新项目名" style="flex:1;min-width:120px">
       <button class="btn bp" onclick="createProject()"><svg class="i"><use href="#i-plus"></use></svg>新建</button>
@@ -911,7 +897,6 @@ header{position:relative;z-index:80}
 <div id="tab-backup" class="tc">
   <div class="card">
     <h2><svg class="i"><use href="#i-save"></use></svg>备份 / 恢复</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">备份当前 EFI 项目，或在需要时恢复到历史版本。</p>
     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
       <select id="bak-proj-sel" style="flex:1;min-width:160px;width:auto"><option>选择项目…</option></select>
       <button class="btn bp" onclick="createBackup()"><svg class="i"><use href="#i-package"></use></svg>创建备份</button>
@@ -931,7 +916,6 @@ header{position:relative;z-index:80}
 <div id="tab-hardware" class="tc">
   <div class="card">
     <h2><svg class="i"><use href="#i-search"></use></svg>硬件检测</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">自动检测当前硬件并推荐匹配的 EFI 配置。</p>
     <button class="btn bp" onclick="detectHardware()" style="margin-bottom:12px"><svg class="i"><use href="#i-search"></use></svg>开始检测</button>
     <div id="hw-result"></div>
   </div>
@@ -942,7 +926,6 @@ header{position:relative;z-index:80}
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-gpu" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-gamepad"></use></svg>GPU DeviceProperties 生成器</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">选择 CPU 代际/显卡型号，自动生成 Intel 核显或 AMD 独显的 DeviceProperties 配置，一键写入 config.plist。</p>
     <div class="fr">
       <div><label>显卡类型</label>
         <select id="gpu-type" onchange="gpuTypeChange()">
@@ -970,7 +953,6 @@ header{position:relative;z-index:80}
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-quickstart" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-zap"></use></svg>快速启动向导</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">从零开始，5 步完成 EFI 配置：检测硬件 → 选平台 → 下载 OC + Kext + SSDT → 生成配置 → 完成</p>
     <div id="qs-steps" style="display:grid;gap:12px">
       <!-- Step 1: 硬件检测 -->
       <div class="card" id="qs-step-1" style="border-left:3px solid var(--blue-hl)">
@@ -1032,14 +1014,13 @@ header{position:relative;z-index:80}
 <!-- ═══════════════════════════════════════════════════ -->
 <div id="tab-efimount" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-hard-drive"></use></svg>EFI 分区挂载助手</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">检测磁盘并挂载/卸载 EFI 分区，方便将生成的 EFI 文件复制到系统分区。需要管理员/sudo 权限。</p>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">需要管理员 / sudo 权限</p>
     <button class="btn bs" onclick="loadEfiDisks()" style="margin-bottom:12px"><svg class="i"><use href="#i-refresh"></use></svg>扫描磁盘</button>
     <div id="efi-disks-result" style="margin-top:8px"></div>
     <div id="efi-mount-status" style="margin-top:12px"></div>
   </div>
   <div class="card" id="efi-fs-card" style="display:none">
     <h2><svg class="i"><use href="#i-folder"></use></svg>EFI 文件浏览器</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:8px">浏览挂载后的 EFI 分区内容，支持拖拽上传、在线编辑 plist、下载备份。</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
       <button class="btn bs sm" onclick="efiFsUp()"><svg class="i"><use href="#i-chevron-up"></use></svg>上一级</button>
       <button class="btn bs sm" onclick="efiFsRefresh()"><svg class="i"><use href="#i-refresh"></use></svg>刷新</button>
@@ -1069,10 +1050,7 @@ header{position:relative;z-index:80}
 <div id="tab-loganalyze" class="tc">
   <div class="card">
     <h2><svg class="i"><use href="#i-bug"></use></svg>引导日志分析器</h2>
-    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">
-      上传 <code>OpenCore.boot.log</code>（或任意文本日志），自动识别错误、警告和改进建议。
-      支持拖拽上传或直接粘贴日志内容。
-    </p>
+    <p style="font-size:.79rem;color:var(--text3);margin-bottom:12px">支持 <code>OpenCore.boot.log</code> 或任意文本日志</p>
 
     <!-- 上传区 -->
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
