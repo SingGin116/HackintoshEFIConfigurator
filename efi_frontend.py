@@ -802,25 +802,20 @@ header{position:relative;z-index:80}
     <div style="margin-bottom:18px">
       <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)"><svg class="i"><use href="#i-terminal"></use></svg>GitHub 下载加速</h3>
       <p style="font-size:.78rem;color:var(--text2);margin:0 0 10px">
-        使用 <a href="https://gh-proxy.com" target="_blank" style="color:var(--blue-hl)">gh-proxy.com</a>
-        反代加速 GitHub Release / Raw / API 请求，解决国内访问慢的问题。
+        使用内置加速节点反代 GitHub Release / Raw / API 请求，解决国内访问慢的问题。
+        下载时<strong>只使用选定的节点</strong>，不会再自动尝试其他镜像或回退直连。
       </p>
       <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <label style="font-size:.8rem;color:var(--text2)">节点选择</label>
-          <select id="gh-proxy-node" style="margin-top:4px;width:280px">
-            <option value="gh.llkk.cc（推荐/Cloudflare）">gh.llkk.cc（推荐/Cloudflare）<svg class="i"><use href="#i-check"></use></svg>实测可用</option>
-            <option value="gh-proxy.com（备用）">gh-proxy.com（备用）</option>
-            <option value="ghproxy.net（备用）">ghproxy.net（备用）</option>
-            <option value="关闭（直连 GitHub）">关闭（直连 GitHub）</option>
-          </select>
+          <label style="font-size:.8rem;color:var(--text2)">节点选择（全部可用节点）</label>
+          <select id="gh-proxy-node" style="margin-top:4px;width:280px"></select>
         </div>
         <button class="btn bw" onclick="applyGhProxy()" style="margin-top:20px"><svg class="i"><use href="#i-check"></use></svg>应用</button>
       </div>
       <div id="gh-proxy-status" style="margin-top:8px;font-size:.78rem;color:var(--text3)"></div>
       <div style="margin-top:10px;padding:10px;background:var(--bg2);border-radius:6px;font-size:.76rem;color:var(--text3)">
         <b style="color:var(--text2)">当前加速前缀：</b><code id="gh-proxy-cur">加载中…</code><br>
-        <b style="color:var(--text2)">覆盖范围：</b>Kext 下载、OpenCore 下载、SSDT .aml 下载、GitHub API 请求
+        <b style="color:var(--text2)">覆盖范围：</b>Kext 下载、OpenCore 下载、SSDT .aml 下载、GitHub API 请求（均只走选定节点）
       </div>
     </div>
 
@@ -1880,21 +1875,13 @@ async function loadSettings(){
   const d = await api("GET","/api/settings");
   // 显示当前代理前缀
   $("gh-proxy-cur").textContent = d.gh_proxy_prefix || "（无，直连）";
-  // 同步下拉框选中状态：根据 gh_proxy_nodes 匹配
+  // 由后端返回的全量节点列表填充下拉，并按当前节点名精确选中
   const sel = $("gh-proxy-node");
-  const curPrefix = d.gh_proxy_prefix || "";
   const nodes = d.gh_proxy_nodes || [];
-  // 遍历下拉框选项，匹配当前前缀
-  let matched = false;
-  for(let i=0; i < sel.options.length; i++){
-    const nodeName = sel.options[i].value;
-    // 在 GH_PROXY_NODES 字典里查找 value 对应的前缀
-    // 简化：如果前缀非空选第一项，空选最后项
-  }
-  if(!curPrefix){
-    sel.value = "关闭（直连 GitHub）";
-  } else {
-    sel.value = "gh.llkk.cc（推荐/Cloudflare）";
+  const cur = d.gh_proxy_node || "";
+  if(nodes.length){
+    sel.innerHTML = nodes.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+    if(cur && nodes.includes(cur))sel.value = cur;
   }
   // 显示工作目录
   const si = await api("GET","/api/system/info");

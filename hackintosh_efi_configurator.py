@@ -55,15 +55,8 @@ GH_PROXY_NODES = {
     "关闭（直连 GitHub）":            "",
 }
 
-# 下载失败时自动轮询的镜像前缀列表（按可用性排序，实测优先级）
-# download_file 会在当前节点失败后依次尝试这些，最后回退直连
-_GH_PROXY_FALLBACKS = [
-    "https://gh.llkk.cc/",
-    "https://ghfast.top/",
-    "https://gh-proxy.com/",
-    "https://ghproxy.net/",
-]
 # 当前使用的节点前缀，默认 gh.llkk.cc
+# 下载时只使用选定节点，不再自动轮询备用镜像或回退直连
 _gh_proxy_prefix: str = "https://gh.llkk.cc/"
 
 def proxy_url(url: str) -> str:
@@ -610,37 +603,22 @@ def get_github_latest_release(repo: str, pattern: str | None = None):
 
 def _build_download_candidates(url: str):
     """把一个 GitHub 原始链接展开成 [(下载地址, 标签), ...] 候选列表。
-    顺序：当前选定代理 → 其余备用镜像 → 直连原始地址。
-    只对可加速的 GitHub 类链接套镜像；非 GitHub 链接只返回直连。
-    自动去重，保证每个地址只试一次。"""
-    candidates = []
-    seen = set()
 
-    def _add(dl_url, label):
-        if dl_url and dl_url not in seen:
-            seen.add(dl_url)
-            candidates.append((dl_url, label))
-
-    # 1) 当前选定的代理节点（proxy_url 会判断该链接是否可加速）
+    只使用当前选定的节点：选定代理时仅返回代理地址；关闭（直连）时仅返回原始地址。
+    不再自动轮询备用镜像，也不在代理失败后回退直连 —— 用户选了固定节点就只走那一个。
+    非 GitHub 类链接不受代理影响，始终返回直连地址。"""
     proxied = proxy_url(url)
     if proxied != url:
-        _add(proxied, "代理")
-    # 2) 其余备用镜像（仅当该链接确实是 GitHub 类、能被加速时）
-    if proxied != url:
-        for node in _GH_PROXY_FALLBACKS:
-            _add(node + url, f"镜像 {urlparse(node).netloc}")
-    # 3) 直连原始地址（兜底）
-    _add(url, "直连")
-    return candidates
+        return [(proxied, "代理 " + urlparse(_gh_proxy_prefix).netloc)]
+    return [(url, "直连")]
 
 
 def download_file(url: str, dest: Path, task_id: str, expected_sha256: str = "") -> bool:
     candidates = _build_download_candidates(url)
-    total_tries = len(candidates)
 
-    for attempt, (dl_url, label) in enumerate(candidates, 1):
+    for dl_url, label in candidates:
         push_progress(task_id, 0, "downloading",
-                      f"正在下载 {dest.name}（{label}，第{attempt}/{total_tries}次）")
+                      f"正在下载 {dest.name}（{label}）")
         try:
             req = urllib.request.Request(dl_url,
                                          headers={"User-Agent": "HackEFITool/2.0"})
@@ -675,13 +653,12 @@ def download_file(url: str, dest: Path, task_id: str, expected_sha256: str = "")
             return True
         except Exception as e:
             log(f"下载失败 [{label}] {dl_url}: {e}", "WARN")
-            more = attempt < total_tries
-            push_progress(task_id, 0, "downloading" if more else "error",
-                          f"⚠️ {label}下载失败: {e}" + ("，正在尝试下一个节点..." if more else ""))
+            push_progress(task_id, 0, "error",
+                          f"⚠️ {label}下载失败: {e}（可到设置里切换其他节点）")
             if dest.exists():
                 dest.unlink(missing_ok=True)   # 清除不完整文件
-    push_progress(task_id, 0, "error", f"下载失败（已尝试全部 {total_tries} 个节点，代理和直连均不可用）: {dest.name}")
-    log(f"下载失败（所有节点）: {url}", "ERROR")
+    push_progress(task_id, 0, "error", f"下载失败（选定节点不可用，未自动尝试其他镜像）: {dest.name}")
+    log(f"下载失败（选定节点）: {url}", "ERROR")
     return False
 
 def extract_zip(src: Path, dest_dir: Path):
@@ -1666,17 +1643,24 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         name = body.get("name", "").strip()
         if not name:
             return self._json(400, {"error": "缺少 name"})
-        # name 不允许含路径分隔符（防止读取 KEXT_DIR 外的内容）
-        if "/" in name or "\\" in name or ".." in name:
+        # list_kexts_in_dir() 返回 KEXT_DIR 内的相对路径（如 "Lilu/Lilu.kext"），
+        # 这是批量部署/一键注册的正常入参，必须允许；只拒绝越界、绝对路径与盘符路径。
+        norm = name.replace("\\", "/")
+        if norm.startswith("/") or ".." in norm.split("/") or (len(norm) > 1 and norm[1] == ":"):
             return self._json(400, {"error": "name 包含非法路径字符"})
-        src  = KEXT_DIR / name
+        src = (KEXT_DIR / norm).resolve()
+        try:
+            src.relative_to(KEXT_DIR.resolve())
+        except ValueError:
+            return self._json(403, {"error": "路径越界，拒绝部署"})
 
         # 精确路径不存在 → 模糊搜索（适配下载 vs 导入的不同目录层级）
-        if not src.exists():
-            key = name.lower().rstrip("/")
+        if not src.is_dir():
+            key = norm.lower().rstrip("/")
+            leaf = key.rsplit("/", 1)[-1]
             candidates = [p for p in KEXT_DIR.rglob("*.kext") if p.is_dir()
-                          and (key in str(p.relative_to(KEXT_DIR)).lower()
-                               or p.name.lower() == key)]
+                          and (key in str(p.relative_to(KEXT_DIR)).replace("\\", "/").lower()
+                               or p.name.lower() == leaf)]
             if candidates:
                 src = candidates[0]
                 log(f"Kext 部署模糊匹配: {name} → {src.relative_to(KEXT_DIR)}")
@@ -3692,9 +3676,13 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
 
     # ── GitHub 代理设置 ───────────────────────
     def _api_settings_get(self):
+        node = next((k for k, v in GH_PROXY_NODES.items() if v == _gh_proxy_prefix),
+                    "关闭（直连 GitHub）")
         self._json(200, {
             "gh_proxy_prefix":  _gh_proxy_prefix,
+            "gh_proxy_node":    node,
             "gh_proxy_nodes":   list(GH_PROXY_NODES.keys()),
+            "gh_proxy_prefixes": GH_PROXY_NODES,
             "gh_proxy_enabled": bool(_gh_proxy_prefix),
         })
 
@@ -3703,12 +3691,22 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         node_name = body.get("gh_proxy_node", "")
         if node_name in GH_PROXY_NODES:
             _gh_proxy_prefix = GH_PROXY_NODES[node_name]
+            # 持久化到 settings.json，重启服务后仍使用用户选定的节点
+            try:
+                settings = _load_settings_file()
+                settings["gh_proxy_node"] = node_name
+                SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+                with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+                    json.dump(settings, f, ensure_ascii=False, indent=2)
+            except Exception as e:
+                log(f"保存 GitHub 代理设置失败: {e}", "WARN")
             status = "已开启" if _gh_proxy_prefix else "已关闭（直连）"
-            log(f"GitHub 代理切换 → {node_name}  {status}")
+            log(f"GitHub 代理切换 → {node_name}  {status}（下载仅使用该节点）")
             self._json(200, {
                 "ok": True,
                 "gh_proxy_prefix": _gh_proxy_prefix,
-                "message": f"GitHub 加速{status}：{node_name}",
+                "gh_proxy_node":   node_name,
+                "message": f"GitHub 加速{status}：{node_name}（下载仅使用该节点）",
             })
         else:
             # 不再允许自定义 gh_proxy_prefix（防止 CSRF 劫持下载流量）
