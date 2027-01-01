@@ -593,7 +593,10 @@ header{position:relative;z-index:80}
 <!-- OpenCore .efi -->
 <div id="tab-oc" class="tc">
   <div class="card"><h2><svg class="i"><use href="#i-wrench"></use></svg>下载 OpenCore</h2>
-    <div id="oc-latest" class="ai">正在获取最新版本…</div>
+    <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
+      <div id="oc-latest" class="ai" style="flex:1;min-width:0">正在获取最新版本…</div>
+      <button class="btn bw sm" onclick="loadOCRel(true)" title="忽略缓存，重新从 GitHub 获取最新版本信息"><svg class="i"><use href="#i-refresh"></use></svg>重新获取</button>
+    </div>
     <div class="fr">
       <div><label>架构</label>
         <select id="oc-arch"><option value="X64">X64（现代 UEFI，推荐）</option><option value="IA32">IA32（旧平台）</option></select>
@@ -841,8 +844,24 @@ header{position:relative;z-index:80}
       <div id="gh-proxy-status" style="margin-top:8px;font-size:.78rem;color:var(--text3)"></div>
       <div style="margin-top:12px;padding:12px;background:var(--bg2);border-radius:6px;font-size:.76rem;color:var(--text3)">
         <b style="color:var(--text2)">当前加速前缀：</b><code id="gh-proxy-cur">加载中…</code><br>
-        <b style="color:var(--text2)">覆盖范围：</b>Kext 下载、OpenCore 下载、SSDT .aml 下载、GitHub API 请求（均只走选定节点）
+        <b style="color:var(--text2)">重启后恢复：</b><span id="gh-proxy-saved">加载中…</span><br>
+        <b style="color:var(--text2)">覆盖范围：</b>Kext 下载、OpenCore 下载、SSDT .aml 下载（均只走选定节点）；版本信息查询在节点不可用时会自动尝试直连
       </div>
+    </div>
+
+    <hr style="border-color:var(--border);margin:16px 0">
+
+    <!-- 加速节点可用性检测 -->
+    <div style="margin-bottom:16px">
+      <h3 style="font-size:.92rem;margin:0 0 8px;color:var(--blue-hl)"><svg class="i"><use href="#i-globe"></use></svg>节点可用性</h3>
+      <p style="font-size:.78rem;color:var(--text2);margin:0 0 10px">
+        逐个测试内置节点能否取回 GitHub 文件，列出可用节点与响应延迟。进入设置页会自动测一遍，或直接选用列表中可用的节点。
+      </p>
+      <div class="fr" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <button class="btn bw" onclick="probeNodes()"><svg class="i"><use href="#i-refresh"></use></svg>重新检测</button>
+        <span id="gh-probe-sum" style="font-size:.78rem;color:var(--text3)">等待检测</span>
+      </div>
+      <div id="gh-probe-list" style="margin-top:12px"></div>
     </div>
 
     <hr style="border-color:var(--border);margin:16px 0">
@@ -1165,8 +1184,9 @@ function escapeHtml(s){
 // ── API ─────────────────────────────────────
 // Token 存于 sessionStorage，不挂到 window（减少扩展读取风险）
 let _efiTok="";
-async function _ensureTok(){
-  if(_efiTok) return;
+async function _ensureTok(force){
+  if(_efiTok && !force) return;
+  if(force){ _efiTok=""; sessionStorage.removeItem("_efi_tok"); }
   _efiTok=sessionStorage.getItem("_efi_tok")||"";
   if(!_efiTok){
     try{
@@ -1177,27 +1197,41 @@ async function _ensureTok(){
     }catch(e){console.error("Token 获取失败",e);}
   }
 }
-async function api(m,p,b){
+/** 服务重启后会话 Token 会更换，旧页面持有失效 Token 时自动重新取一次并重试 */
+async function api(m,p,b,_retried){
   await _ensureTok();
   const o={method:m,headers:{"Content-Type":"application/json","X-EFI-Token":_efiTok}};
   if(b)o.body=JSON.stringify(b);
-  const r=await fetch(p,o);return r.json();
+  const r=await fetch(p,o);
+  const d=await r.json();
+  if(!_retried && d && d.error==="未授权：Token 无效"){
+    await _ensureTok(true);
+    return api(m,p,b,true);
+  }
+  return d;
 }
 
 // ── SSE ─────────────────────────────────────
 // EventSource 不支持自定义 Header，通过 URL 传 token（仅 SSE 连接使用此方式）
+let _sseRetry=0;
 async function _connectSSE(){
   await _ensureTok();
-  const es=new EventSource("/events?_t="+encodeURIComponent(_efiTok));
-  es.addEventListener("connected",()=>{$("st").textContent="已连接 ";});
-  es.addEventListener("log",e=>{const d=JSON.parse(e.data);appendLog(d);});
-  es.addEventListener("progress",e=>{const d=JSON.parse(e.data);updTask(d.task_id,d.progress,d.status,d.detail);});
-  es.addEventListener("kext_installed",()=>loadKexts());
-  es.addEventListener("acpi_installed",()=>loadACPIInst());
-  es.addEventListener("oc_downloaded",e=>{toast("OpenCore 下载完成，可安装到 EFI","success");loadEFITree();});
-  es.addEventListener("efi_updated",()=>loadEFITree());
-  es.onerror=()=>{$("st").textContent="连接断开";};
-  return es;
+  const sock=new EventSource("/events?_t="+encodeURIComponent(_efiTok));
+  sock.addEventListener("connected",()=>{_sseRetry=0;$("st").textContent="已连接 ";});
+  sock.addEventListener("log",e=>{const d=JSON.parse(e.data);appendLog(d);});
+  sock.addEventListener("progress",e=>{const d=JSON.parse(e.data);updTask(d.task_id,d.progress,d.status,d.detail);});
+  sock.addEventListener("kext_installed",()=>loadKexts());
+  sock.addEventListener("acpi_installed",()=>loadACPIInst());
+  sock.addEventListener("oc_downloaded",e=>{toast("OpenCore 下载完成，可安装到 EFI","success");loadEFITree();});
+  sock.addEventListener("efi_updated",()=>loadEFITree());
+  sock.onerror=()=>{
+    $("st").textContent="连接断开";
+    if(_sseRetry<3){
+      _sseRetry++;
+      setTimeout(async()=>{ sock.close(); await _ensureTok(true); es=await _connectSSE(); },2000);
+    }
+  };
+  return sock;
 }
 let es;
 function appendLog(d){
@@ -1368,10 +1402,17 @@ async function loadEFITree(){
 }
 
 // ── OpenCore .efi ─────────────────────────────
-async function loadOCRel(){
-  const r=await api("GET","/api/oc/releases");
-  if(r.error){$("oc-latest").textContent="无法获取: "+r.error;return;}
-  $("oc-latest").textContent=`最新版本: ${r.tag}   发布: ${(r.published_at||"").slice(0,10)}`;
+async function loadOCRel(refresh){
+  const el=$("oc-latest");
+  el.textContent=refresh?"正在重新获取最新版本…":"正在获取最新版本…";
+  const r=await api("GET","/api/oc/releases"+(refresh?"?refresh=1":""));
+  if(r.error){
+    el.style.color="var(--warn)";
+    el.textContent=`无法获取: ${r.error}${r.detail?"（"+r.detail+"）":""} · 可点「重新获取」重试`;
+    return;
+  }
+  el.style.color="";
+  el.textContent=`最新版本: ${r.tag}   发布: ${(r.published_at||"").slice(0,10)}   ${r.cached?"缓存":"已重新获取"} ${r.fetched_at||""}`;
 }
 async function initOCChk(){
   [ocDrv,ocTool]=await Promise.all([api("GET","/api/oc/drivers"),api("GET","/api/oc/tools")]);
@@ -1897,10 +1938,20 @@ async function loadLog(){
 }
 
 // ── 设置 ─────────────────────────────────────
+let _probeData=null,_probeCurrent="",_probeRunning=false,_probeAutoDone=false;
+
+function showProxySaved(node,ok){
+  const el=$("gh-proxy-saved");
+  if(!el)return;
+  el.style.color=ok?"var(--ok)":"var(--warn)";
+  el.textContent=ok?`已保存「${node}」，重启后自动恢复`:`未生效（文件记录：${node||"无"}）`;
+}
+
 async function loadSettings(){
   const d = await api("GET","/api/settings");
   // 显示当前代理前缀
   $("gh-proxy-cur").textContent = d.gh_proxy_prefix || "（无，直连）";
+  showProxySaved(d.gh_proxy_saved_node,d.gh_proxy_persistent);
   // 由后端返回的全量节点列表填充下拉，并按当前节点名精确选中
   const sel = $("gh-proxy-node");
   const nodes = d.gh_proxy_nodes || [];
@@ -1920,6 +1971,8 @@ async function loadSettings(){
       ["ACPI 目录", si.base_dir+"/ACPI"],
     ].map(([k,v])=>`<div><b style="color:var(--blue-hl)">${k}：</b>${v}</div>`).join("");
   }
+  // 首次进入设置页自动测一遍全部节点
+  if(!_probeAutoDone && !d.error){ _probeAutoDone=true; probeNodes(); }
 }
 
 async function applyGhProxy(){
@@ -1928,10 +1981,56 @@ async function applyGhProxy(){
   if(r.ok){
     $("gh-proxy-cur").textContent = r.gh_proxy_prefix || "（无，直连）";
     $("gh-proxy-status").textContent = "" + (r.message||"已保存");
+    showProxySaved(node,true);
     toast(r.message||"GitHub 加速设置已更新","success");
   } else {
     toast(r.error||"设置失败","error");
   }
+  return r;
+}
+
+// ── 加速节点可用性列表 ────────────────────────
+function renderProbeList(){
+  const d=_probeData; if(!d)return;
+  $("gh-probe-sum").textContent=`${d.available}/${d.total} 个可用 · ${d.checked_at} · 耗时 ${d.elapsed_ms} ms`;
+  $("gh-probe-list").innerHTML=d.nodes.map((n,i)=>{
+    const cur=n.name===_probeCurrent;
+    return `<div style="display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;font-size:.8rem;flex-wrap:wrap">
+      <div style="flex:1;min-width:0">
+        <div style="color:var(--text)">${escapeHtml(n.name)}${cur?' <span style="color:var(--accent);font-size:.72rem">当前节点</span>':''}</div>
+        <div style="font-size:.72rem;color:var(--text3);margin-top:4px"><code>${escapeHtml(n.prefix||"（直连）")}</code> · ${n.ok?`HTTP ${n.status} · ${n.latency_ms} ms`:escapeHtml(n.error||"不可用")}</div>
+      </div>
+      <span style="font-family:var(--mono);font-size:.75rem;color:${n.ok?"var(--ok)":"var(--text3)"}">${n.ok?"可用":"不可用"}</span>
+      <button class="btn bw sm" onclick="useNodeIdx(${i})"${!n.ok?' title="检测不可用，仍可在上方节点选择中手动指定"':''}${cur||!n.ok?' disabled style="cursor:not-allowed;opacity:.5"':''}>${cur?"已选用":"选用"}</button>
+    </div>`;
+  }).join("");
+}
+
+async function probeNodes(){
+  if(_probeRunning)return;
+  _probeRunning=true;
+  $("gh-probe-sum").textContent="正在检测全部节点…";
+  $("gh-probe-list").innerHTML='<div style="font-size:.78rem;color:var(--text3);padding:8px 0">并发探测中，最多 8 秒…</div>';
+  try{
+    const d=await api("GET","/api/settings/probe-nodes?t="+Date.now());
+    if(d.error){
+      $("gh-probe-sum").textContent="检测失败";
+      $("gh-probe-list").innerHTML=`<div style="font-size:.78rem;color:var(--warn)">${escapeHtml(d.error)}</div>`;
+      return;
+    }
+    _probeData=d; _probeCurrent=d.current||"";
+    renderProbeList();
+  }catch(e){
+    $("gh-probe-sum").textContent="检测失败";
+  }finally{ _probeRunning=false; }
+}
+
+async function useNodeIdx(i){
+  const n=_probeData&&_probeData.nodes[i]; if(!n)return;
+  const sel=$("gh-proxy-node");
+  sel.value=n.name; sel.dispatchEvent(new Event("change",{bubbles:true}));
+  const r=await applyGhProxy();
+  if(r&&r.ok){ _probeCurrent=n.name; renderProbeList(); }
 }
 
 // ── 鸣谢 ─────────────────────────────────────

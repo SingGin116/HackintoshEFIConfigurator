@@ -505,16 +505,22 @@ DEFAULT_CONFIG = {
 # ─────────────────────────────────────────────
 #  工具函数
 # ─────────────────────────────────────────────
-# GitHub API 响应缓存（60次/小时）
+# GitHub Release 信息缓存：cache_key -> (写入时间, 数据)，TTL 10 分钟
+# 只缓存成功结果；失败原因单独记录，供前端展示并支持重试
 _github_release_cache: dict = {}
+_github_release_last_error: dict = {}
+_GITHUB_RELEASE_TTL = 600
+
+# OpenCore Release 资源名匹配（获取版本信息与下载共用）
+OC_RELEASE_PATTERN = r"OpenCore-[\d\.]+-RELEASE\.zip"
 
 # HTML 抓取用的版本号正则
 _re_tag_pattern = re.compile(r'/releases/tag/([^/"&\'<>\s]+)')
 _re_valid_tag = re.compile(r'\d')  # 版本号
 
-def _scrape_github_tag(repo: str) -> str | None:
-    # 通过代理访问 releases/latest 
-    page_url = proxy_url(f"https://github.com/{repo}/releases/latest")
+def _scrape_github_tag(repo: str, page_url: str | None = None) -> str | None:
+    # 默认走当前选定节点；可传入直连 URL 作为兜底
+    page_url = page_url or proxy_url(f"https://github.com/{repo}/releases/latest")
     try:
         req = urllib.request.Request(page_url, headers={
             "User-Agent": "HackEFITool/2.0",
@@ -563,42 +569,64 @@ def _build_release_from_tag(repo: str, tag: str, pattern: str | None = None) -> 
         "assets": assets,
     }
 
-def get_github_latest_release(repo: str, pattern: str | None = None):
+def get_github_latest_release(repo: str, pattern: str | None = None,
+                              force: bool = False):
+    """获取 GitHub 最新 Release；缓存 TTL 内复用，force=True 时强制重新获取。
+
+    失败结果不写入缓存，下次调用（或点「重新获取」）会立刻重试，不会卡在失败态。
+    """
     cache_key = f"{repo}:{pattern or ''}"
-    if cache_key in _github_release_cache:
+    hit = _github_release_cache.get(cache_key)
+    if force:
+        _github_release_cache.pop(cache_key, None)
+        log(f"GitHub Release 强制刷新: {repo}")
+    elif hit and time.time() - hit[0] < _GITHUB_RELEASE_TTL:
         log(f"GitHub Release 缓存命中: {repo}")
-        return _github_release_cache[cache_key]
+        return hit[1]
 
-    # ── 方式1: HTML 抓取──
-    log(f"GitHub [{repo}] 尝试 HTML 抓取...")
-    tag = _scrape_github_tag(repo)
-    if tag:
-        data = _build_release_from_tag(repo, tag, pattern)
-        _github_release_cache[cache_key] = data
-        return data
-
-    # ── 方式2: API 后备 ──
-    log(f"GitHub [{repo}] HTML 抓取失败，尝试 API...")
-    url = proxy_url(f"https://api.github.com/repos/{repo}/releases/latest")
+    errors = []
+    api_raw = f"https://api.github.com/repos/{repo}/releases/latest"
+    html_raw = f"https://github.com/{repo}/releases/latest"
+    # 版本信息获取：先按选定节点，失败再直连兜底（下载仍只走选定节点）
+    api_urls = list(dict.fromkeys([proxy_url(api_raw), api_raw]))
+    html_urls = list(dict.fromkeys([proxy_url(html_raw), html_raw]))
     headers = {
         "User-Agent": "HackEFITool/2.0",
         "Accept": "application/vnd.github+json",
     }
-    try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=20) as r:
-            remaining = r.headers.get("X-RateLimit-Remaining", "?")
-            log(f"GitHub API [{repo}] 成功，剩余配额: {remaining}")
-            data = json.loads(r.read().decode())
-            _github_release_cache[cache_key] = data
-            return data
-    except urllib.error.HTTPError as e:
-        if e.code in (403, 429):
-            log(f"GitHub API 速率限制 [{repo}] ({e.code})", "WARN")
-        else:
+
+    # ── 方式1: GitHub API（信息最完整，含发布时间与完整资源列表）──
+    for url in api_urls:
+        log(f"GitHub [{repo}] 尝试 API: {url[:70]}")
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=20) as r:
+                remaining = r.headers.get("X-RateLimit-Remaining", "?")
+                log(f"GitHub API [{repo}] 成功，剩余配额: {remaining}")
+                data = json.loads(r.read().decode())
+                _github_release_cache[cache_key] = (time.time(), data)
+                _github_release_last_error.pop(cache_key, None)
+                return data
+        except urllib.error.HTTPError as e:
             log(f"GitHub API HTTP错误 [{repo}]: {e.code}", "WARN")
-    except Exception as e:
-        log(f"GitHub API 错误 [{repo}]: {e}", "WARN")
+            errors.append(f"API HTTP {e.code}")
+        except Exception as e:
+            log(f"GitHub API 错误 [{repo}]: {e}", "WARN")
+            errors.append(f"API 请求失败: {type(e).__name__}")
+
+    # ── 方式2: HTML 抓取兜底 ──
+    for url in html_urls:
+        log(f"GitHub [{repo}] 尝试 HTML 抓取: {url[:70]}")
+        tag = _scrape_github_tag(repo, url)
+        if tag:
+            data = _build_release_from_tag(repo, tag, pattern)
+            _github_release_cache[cache_key] = (time.time(), data)
+            _github_release_last_error.pop(cache_key, None)
+            return data
+    errors.append("HTML 抓取失败")
+
+    # 不缓存失败，保留原因供前端提示；下次调用会立刻重试
+    _github_release_last_error[cache_key] = "；".join(dict.fromkeys(errors))
     return None
 
 def _build_download_candidates(url: str):
@@ -611,6 +639,65 @@ def _build_download_candidates(url: str):
     if proxied != url:
         return [(proxied, "代理 " + urlparse(_gh_proxy_prefix).netloc)]
     return [(url, "直连")]
+
+
+# ── 加速节点可用性探测 ─────────────────────────
+# 用一个稳定的小文件做探针：能取回含 "OpenCore" 的内容即视为可用
+_GH_PROXY_PROBE_URL = "https://raw.githubusercontent.com/acidanthera/OpenCorePkg/master/README.md"
+_GH_PROXY_PROBE_TIMEOUT = 8
+
+
+def _probe_gh_proxy_node(name: str, prefix: str) -> dict:
+    """单独探测一个节点；直连节点用原始 URL，其余用 prefix + 原始 URL。"""
+    url = (prefix + _GH_PROXY_PROBE_URL) if prefix else _GH_PROXY_PROBE_URL
+    t0 = time.monotonic()
+    out = {"name": name, "prefix": prefix, "ok": False,
+           "status": 0, "latency_ms": 0, "error": ""}
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "HackEFITool/2.0",
+            "Accept": "*/*",
+            "Range": "bytes=0-1023",
+        })
+        with urllib.request.urlopen(req, timeout=_GH_PROXY_PROBE_TIMEOUT) as r:
+            chunk = r.read(1024)
+            out["status"] = getattr(r, "status", 200) or 200
+            if out["status"] < 400:
+                out["ok"] = b"opencore" in chunk.lower()
+                if not out["ok"]:
+                    out["error"] = "响应内容不是目标文件"
+            else:
+                out["error"] = f"HTTP {out['status']}"
+    except urllib.error.HTTPError as e:
+        out["status"] = e.code
+        out["error"] = f"HTTP {e.code}"
+    except Exception as e:
+        msg = str(e)
+        out["error"] = "连接超时" if "timed out" in msg.lower() else f"{type(e).__name__}: {msg[:60]}"
+    out["latency_ms"] = int((time.monotonic() - t0) * 1000)
+    return out
+
+
+def probe_gh_proxy_nodes() -> dict:
+    """并发探测全部内置节点，返回可用性、延迟与当前节点标记。"""
+    from concurrent.futures import ThreadPoolExecutor
+    t0 = time.monotonic()
+    items = list(GH_PROXY_NODES.items())
+    with ThreadPoolExecutor(max_workers=max(1, len(items))) as ex:
+        nodes = list(ex.map(lambda kv: _probe_gh_proxy_node(kv[0], kv[1]), items))
+    cur = next((k for k, v in items if v == _gh_proxy_prefix), "关闭（直连 GitHub）")
+    for n in nodes:
+        n["current"] = n["name"] == cur
+    return {
+        "probe_url": _GH_PROXY_PROBE_URL,
+        "timeout": _GH_PROXY_PROBE_TIMEOUT,
+        "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "elapsed_ms": int((time.monotonic() - t0) * 1000),
+        "current": cur,
+        "available": sum(1 for n in nodes if n["ok"]),
+        "total": len(nodes),
+        "nodes": nodes,
+    }
 
 
 def download_file(url: str, dest: Path, task_id: str, expected_sha256: str = "") -> bool:
@@ -1334,12 +1421,13 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             "/api/macos/versions": lambda: self._json(200, MACOS_VERSIONS),
             "/api/acpi/catalog":   self._api_acpi_catalog,
             "/api/acpi/installed": self._api_acpi_installed,
-            "/api/oc/releases":    self._api_oc_releases,
+            "/api/oc/releases":    lambda: self._api_oc_releases(params),
             "/api/oc/drivers":     lambda: self._json(200, OC_DRIVERS),
             "/api/oc/tools":       lambda: self._json(200, OC_TOOLS),
             "/api/drivers/config": self._api_drivers_config,
             "/api/platform/guide": lambda: self._json(200, PLATFORM_GUIDE),
             "/api/settings":       self._api_settings_get,
+            "/api/settings/probe-nodes": self._api_settings_probe_nodes,
             "/api/credits":        self._api_credits,
             "/api/backup/list":    self._api_backup_list,
             "/api/backup/download": lambda: self._api_backup_download(params),
@@ -2114,18 +2202,31 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
             self._json(404, {"error": "文件不存在"})
 
     # ── OpenCore .efi ─────────────────────────
-    def _api_oc_releases(self):
+    def _api_oc_releases(self, params=None):
+        """返回 OpenCore 最新版本；?refresh=1 强制重新获取，不受缓存影响。"""
+        params = params or {}
+        refresh = params.get("refresh", [""])[0].lower() in ("1", "true", "yes")
+        cache_key = f"acidanthera/OpenCorePkg:{OC_RELEASE_PATTERN}"
+        cached = not refresh and cache_key in _github_release_cache and \
+            time.time() - _github_release_cache[cache_key][0] < _GITHUB_RELEASE_TTL
         release = get_github_latest_release("acidanthera/OpenCorePkg",
-                                             pattern=r"OpenCore-[\d\.]+-RELEASE\.zip")
+                                            pattern=OC_RELEASE_PATTERN,
+                                            force=refresh)
         if not release:
-            return self._json(500, {"error": "无法获取 OpenCore Release"})
+            return self._json(500, {
+                "error": "无法获取 OpenCore Release",
+                "detail": _github_release_last_error.get(cache_key, "未知原因"),
+                "can_retry": True,
+            })
         assets = [{"name": a["name"], "size": a.get("size", 0),
                    "url": a["browser_download_url"]}
                   for a in release.get("assets", [])
                   if a.get("name", "").endswith(".zip") and "RELEASE" in a.get("name", "")]
         self._json(200, {"tag": release.get("tag_name", ""),
                           "assets": assets,
-                          "published_at": release.get("published_at", "")})
+                          "published_at": release.get("published_at", ""),
+                          "cached": bool(cached),
+                          "fetched_at": datetime.now().strftime("%H:%M:%S")})
 
     def _api_oc_download(self, body):
         """下载 OpenCore Release ZIP 并解压"""
@@ -2133,7 +2234,7 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
         def worker():
             push_progress(task_id, 0, "fetching", "正在获取 OpenCore 版本信息…")
             release = get_github_latest_release("acidanthera/OpenCorePkg",
-                                                 pattern=r"OpenCore-[\d\.]+-RELEASE\.zip")
+                                                 pattern=OC_RELEASE_PATTERN)
             if not release:
                 push_progress(task_id, 0, "error", "无法获取 Release"); return
             tag   = release.get("tag_name", "")
@@ -3681,13 +3782,25 @@ class EFIHandler(http.server.BaseHTTPRequestHandler):
     def _api_settings_get(self):
         node = next((k for k, v in GH_PROXY_NODES.items() if v == _gh_proxy_prefix),
                     "关闭（直连 GitHub）")
+        saved = _load_settings_file().get("gh_proxy_node", "")
         self._json(200, {
             "gh_proxy_prefix":  _gh_proxy_prefix,
             "gh_proxy_node":    node,
             "gh_proxy_nodes":   list(GH_PROXY_NODES.keys()),
             "gh_proxy_prefixes": GH_PROXY_NODES,
             "gh_proxy_enabled": bool(_gh_proxy_prefix),
+            "gh_proxy_saved_node": saved,
+            "gh_proxy_persistent": saved == node,
+            "settings_file": str(SETTINGS_FILE),
         })
+
+    def _api_settings_probe_nodes(self):
+        """自动测一遍全部加速节点，返回可用性与延迟列表。"""
+        try:
+            self._json(200, probe_gh_proxy_nodes())
+        except Exception as e:
+            log(f"加速节点探测失败: {e}", "WARN")
+            self._json(500, {"error": f"节点探测失败: {e}"})
 
     def _api_settings_set(self, body):
         global _gh_proxy_prefix
@@ -3866,6 +3979,9 @@ def _apply_settings(settings: dict):
     node_name = settings.get("gh_proxy_node", "")
     if node_name in GH_PROXY_NODES:
         _gh_proxy_prefix = GH_PROXY_NODES[node_name]
+        log(f"已从 settings.json 恢复加速节点: {node_name}（{_gh_proxy_prefix or '直连'}）")
+    elif node_name:
+        log(f"settings.json 中加速节点未知: {node_name}，沿用默认节点", "WARN")
 
 # ─────────────────────────────────────────────
 #  CLI 交互式终端
