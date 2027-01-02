@@ -161,6 +161,7 @@ label{font-size:.75rem;color:var(--text3);display:block;margin-bottom:4px;font-f
 .sb span{color:var(--text)}
 .aw{background:var(--warn-bg);border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:8px;padding:12px 16px;color:var(--warn);font-size:.875rem;margin-bottom:12px}
 .ai{background:var(--info-bg);border:1px solid var(--border);border-left:3px solid var(--info);border-radius:8px;padding:12px 16px;color:var(--info);font-size:.875rem;margin-bottom:12px}
+.ai.warn{background:var(--warn-bg);border-left-color:var(--warn);color:var(--warn)}
 table.dt{width:100%;border-collapse:collapse;font-size:.75rem;font-family:var(--mono);font-variant-numeric:tabular-nums}
 table.dt th{color:var(--text3);font-weight:400;text-align:left;padding:8px;border-bottom:1px solid var(--border)}
 table.dt td{padding:8px;border-bottom:1px solid var(--border2);color:var(--text2);vertical-align:top}
@@ -1382,14 +1383,15 @@ async function loadEFITree(){
 // ── OpenCore .efi ─────────────────────────────
 async function loadOCRel(refresh){
   const el=$("oc-latest");
+  el.classList.remove("warn");
+  el.style.color="";
   el.textContent=refresh?"正在重新获取最新版本…":"正在获取最新版本…";
   const r=await api("GET","/api/oc/releases"+(refresh?"?refresh=1":""));
   if(r.error){
-    el.style.color="var(--warn)";
+    el.classList.add("warn");
     el.textContent=`无法获取: ${r.error}${r.detail?"（"+r.detail+"）":""} · 可点「重新获取」重试`;
     return;
   }
-  el.style.color="";
   el.textContent=`最新版本: ${r.tag}   发布: ${(r.published_at||"").slice(0,10)}   ${r.cached?"缓存":"已重新获取"} ${r.fetched_at||""}`;
 }
 async function initOCChk(){
