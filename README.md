@@ -37,6 +37,42 @@
 
 ## 🚀 快速开始
 
+### 一键安装（推荐）
+
+脚本只下载**源文件**，不会预置 `HackintoshEFI/` 工作目录——首次启动时会按当前路径自动创建。GitHub 与 CNB 两端内容一致，任选其一即可；不指定源时会自动探测可用的一端。
+
+**Windows（PowerShell）**
+
+```powershell
+# GitHub
+irm https://raw.githubusercontent.com/SingGin116/HackintoshEFIConfigurator/main/install.ps1 | iex
+
+# CNB
+irm https://cnb.cool/Pytools.com-2026/HackintoshEFIConfiguratorTeam/HackintoshEFIConfigurator/-/git/raw/main/install.ps1 | iex
+```
+
+**macOS / Linux（Bash）**
+
+```bash
+# GitHub
+curl -fsSL https://raw.githubusercontent.com/SingGin116/HackintoshEFIConfigurator/main/install.sh | bash
+
+# CNB
+curl -fsSL https://cnb.cool/Pytools.com-2026/HackintoshEFIConfiguratorTeam/HackintoshEFIConfigurator/-/git/raw/main/install.sh | bash
+```
+
+默认安装到当前目录的 `HackintoshEFIConfigurator/`，需要 Python 3.8+（仅标准库）。
+
+| 需求 | 写法 |
+|------|------|
+| 指定源 / 目录（PowerShell） | `$env:HEC_SOURCE='github'; $env:HEC_DIR="$HOME\HEC"; irm .../install.ps1 \| iex` |
+| 指定源 / 目录（Bash） | `curl -fsSL .../install.sh \| bash -s -- --source=cnb --dir=~/HEC` |
+| 指定脚本块参数（PowerShell） | `& { $(irm .../install.ps1) } -Source cnb -Dir "$HOME\HEC"` |
+| 安装后直接启动 | PowerShell `-Launch` / Bash `--launch` |
+| 升级 | 重新运行同一条命令，只覆盖同名源文件，保留已有 `HackintoshEFI/` 和自定义文件 |
+
+脚本优先下载 `v2.0` Release 包并用 Python 标准库解压（剥掉外层目录、排除工作目录与 `.git`/缓存）；若发布包不可用，自动改为逐文件从仓库 raw 下载。可用 `--ref` / `-Ref`、`--tag` / `-Tag` 指定分支与 Release 标签。
+
 ### 系统要求
 
 - **Python** ≥ 3.8（仅标准库，无需安装任何第三方包）
